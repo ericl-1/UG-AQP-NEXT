@@ -9,7 +9,7 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 const fixtureDir = path.join(projectRoot, "outputs", "aqp-edge-suite");
 const scenarios = [
   { name: "missing_responses", students: 12, english: 6, french: 6, missing: 6, dif: true },
-  { name: "single_language", students: 16, english: 16, french: 0, missing: 0, dif: false },
+  { name: "single_language", students: 16, english: 16, french: 0, missing: 0, dif: false, streamStats: true },
   { name: "small_sample", students: 6, english: 3, french: 3, missing: 0, dif: true },
 ];
 
@@ -43,16 +43,17 @@ try {
     if (!(await page.evaluate(() => typeof window.XLSX !== "undefined"))) {
       await page.addScriptTag({ path: path.join(projectRoot, "tests", "golden", "xlsx.full.min.js") });
     }
-    await page.evaluate(({ dif, title }) => {
+    await page.evaluate(({ dif, streamStats, title }) => {
       localStorage.clear();
       G_ANALYSIS_TYPE = "mcq";
       G_SOURCE = "qm";
       G_DIF_ENABLED = dif;
+      G_STREAM_STATS_ENABLED = !!streamStats;
       document.getElementById("eng-code").value = "E";
       document.getElementById("fre-code").value = "F";
       document.getElementById("exam-title").value = title;
       document.getElementById("exam-date").value = "2026-10-10";
-    }, { dif: scenario.dif, title: `Synthetic ${scenario.name.replaceAll("_", " ")}` });
+    }, { dif: scenario.dif, streamStats: !!scenario.streamStats, title: `Synthetic ${scenario.name.replaceAll("_", " ")}` });
 
     await page.setInputFiles("#fi-main", path.join(fixtureDir, `${scenario.name}_qm_results.xlsx`));
     await page.waitForFunction(expected => G.students && G.students.length === expected && G.nQ === 8, scenario.students);
@@ -107,6 +108,7 @@ try {
       missingByItem: G.mcq.map(item => item.noResp),
       scoreCompared: G._scoreValidation.compared,
       scoreMismatches: G._scoreValidation.mismatches,
+      english: G._lastNE, french: G._lastNF,
       dif: (G.dif || []).map(item => ({ lowN: item.lowN, modelFailed: item.modelFailed })),
     }));
     assert.equal(analysed.sampleSize, scenario.students, `${scenario.name}: analysed sample size`);
@@ -114,6 +116,26 @@ try {
     assert.equal(analysed.missingByItem.reduce((sum, count) => sum + count, 0), scenario.missing, `${scenario.name}: item-level missing responses`);
     assert.equal(analysed.scoreCompared, scenario.students * 8, `${scenario.name}: score comparisons`);
     assert.equal(analysed.scoreMismatches, 0, `${scenario.name}: reconstructed scores`);
+    if (scenario.name === "single_language") {
+      assert.equal(analysed.english, scenario.students);
+      assert.equal(analysed.french, 0);
+      assert.deepEqual(analysed.dif, []);
+      const availability = await page.evaluate(() => {
+        toggleDIF();
+        confirmParsePreview("qm");
+        _runAnalysis();
+        const record = buildAnalysisRecord();
+        return {
+          status: record.dif.status,
+          english: record.summary.enStudents,
+          french: record.summary.frStudents,
+          difVisible: document.getElementById("rp-card-dif").style.display !== "none",
+        };
+      });
+      assert.deepEqual(availability, {
+        status: "requires_both_streams", english: scenario.students, french: 0, difVisible: false,
+      });
+    }
     if (scenario.name === "small_sample") {
       assert.ok(analysed.dif.length === 8 && analysed.dif.every(item => item.lowN || item.modelFailed), "small_sample: DIF must be conservatively suppressed");
     }

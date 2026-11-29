@@ -102,7 +102,7 @@
 </style>
 <style>
 /* ═══════════════════════════════════════════════════════════════════════════
-   AQP design system · Calm clinical intelligence · build 20261112-02
+   AQP design system · Calm clinical intelligence · build 20261128-01
    Centralized visual rules for colour, type, spacing, surfaces, controls,
    tables, status communication, motion, and theme parity.
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -1235,7 +1235,7 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
   <!-- ── Data Source & DIF ── -->
   <div class="section-card" id="mcq-config-card">
     <div class="section-hdr">
-      <span class="section-hdr-title">Data Source &amp; DIF</span>
+      <span class="section-hdr-title">Data Source &amp; Language Analysis</span>
     </div>
     <div class="section-body">
       <div class="wz-guidance">
@@ -1253,6 +1253,13 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
         </div>
       </div>
       <div class="data-row">
+        <label for="stream-stats-enabled" class="row-lbl">Language stream statistics</label>
+        <div class="dif-row" style="display:flex;align-items:center;gap:8px">
+          <input type="checkbox" id="stream-stats-enabled" aria-describedby="stream-stats-help" onchange="setStreamStatisticsEnabled(this.checked)">
+          <span class="dif-desc" id="stream-stats-help">DIF includes student counts, averages, and score distributions by language.</span>
+        </div>
+      </div>
+      <div class="data-row">
         <span class="row-lbl">DIF Analysis</span>
         <div class="dif-row" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
           <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
@@ -1263,23 +1270,28 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
             <span id="dif-label-on" style="font-size:13px;font-weight:700;color:var(--c-primary)">On</span>
           </div>
           <span class="dif-desc">Compares EN &amp; FR student performance per question</span>
+        </div>
+      </div>
+      <div id="language-stream-codes-row" class="data-row" role="group" aria-labelledby="language-stream-codes-label">
+        <span id="language-stream-codes-label" class="row-lbl">Language stream codes</span>
+        <div>
           <div id="qm-stream-fields" class="code-fields">
             <div class="code-field">
-              <label data-tip="Stream code for English students in your QM export.">EN code</label>
+              <label for="eng-code" data-tip="Stream code for English students in your QM export.">English stream code</label>
               <input type="text" id="eng-code" value="E">
             </div>
             <div class="code-field">
-              <label data-tip="Stream code for French students in your QM export.">FR code</label>
+              <label for="fre-code" data-tip="Stream code for French students in your QM export.">French stream code</label>
               <input type="text" id="fre-code" value="F">
             </div>
           </div>
           <div id="scantron-stream-fields" class="code-fields" style="display:none">
             <div class="code-field">
-              <label data-tip="Course code for English students as it appears in the Scantron file.">EN course code</label>
+              <label for="scantron-en-code" data-tip="Course code for English students as it appears in the Scantron file.">English course code</label>
               <input type="text" id="scantron-en-code" value="" style="width:130px" placeholder="e.g. MED1201">
             </div>
             <div class="code-field">
-              <label data-tip="Course code for French students as it appears in the Scantron file.">FR course code</label>
+              <label for="scantron-fr-code" data-tip="Course code for French students as it appears in the Scantron file.">French course code</label>
               <input type="text" id="scantron-fr-code" value="" style="width:130px" placeholder="e.g. MED1601">
             </div>
           </div>
@@ -2548,10 +2560,10 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
 
 // ── App version — single source of truth ─────────────────────────────────
 var APP_VERSION     = '1.0.0-beta.1';
-var APP_BUILD       = '20261112-02';
+var APP_BUILD       = '20261128-01';
 var APP_FAQ_VERSION = '1.0.0-beta.1';  // Keep aligned with the app version; date records FAQ revisions
-var APP_FAQ_DATE    = 'November 12, 2026'; // Update when FAQ content changes
-var APP_RN_DATE     = 'November 12, 2026'; // Update each version close
+var APP_FAQ_DATE    = 'November 28, 2026'; // Update when FAQ content changes
+var APP_RN_DATE     = 'November 28, 2026'; // Update each version close
 var SESSION_BACKUP_FILE_TYPE = 'aqp-portable-session';
 var SESSION_BACKUP_SCHEMA_VERSION = 1;
 
@@ -2602,16 +2614,16 @@ function setUploadRowLoaded(rowId, loaded) {
   if (loaded && collapsedEl) {
     // Populate collapsed row
     var inp   = document.getElementById(inputId);
-    var fname = inp && inp.files && inp.files[0] ? inp.files[0].name : '';
+    var fname = isMain && G_SOURCE === 'scantron' ? G._sourceFiles.results?.name || '' : inp && inp.files && inp.files[0] ? inp.files[0].name : '';
     var titleEl  = document.getElementById(titleId);
     var detailEl = document.getElementById(detailId);
-    if (titleEl)  titleEl.textContent  = isMain ? 'Results loaded' : 'Answer key loaded';
+    if (titleEl)  titleEl.textContent  = isMain ? (G_SOURCE === 'scantron' ? 'Scantron file loaded' : 'Results loaded') : 'Answer key loaded';
     if (detailEl) {
       var detail = fname;
       if (isMain) {
         var nQ   = (typeof G !== 'undefined' && G.nQ)  ? G.nQ  : 0;
         var nStu = (typeof G !== 'undefined' && G.students) ? G.students.length : ((typeof G !== 'undefined' && G._lastN) || 0);
-        if (nQ)   detail += ' · ' + nQ   + ' question'  + (nQ   !== 1 ? 's' : '');
+        if (nQ)   detail += (detail ? ' · ' : '') + nQ   + ' question'  + (nQ   !== 1 ? 's' : '');
         if (nStu) detail += ' · ' + nStu + ' student'   + (nStu !== 1 ? 's' : '');
       } else {
         var nAns = (typeof G !== 'undefined' && G.key) ? G.key.length : 0;
@@ -2630,9 +2642,12 @@ function expandUploadCard(type) {
   var inp = document.getElementById(inputId);
   if (inp) inp.value = '';
   var zone = document.getElementById(rowId);
+  if (zone && type === 'results' && G_SOURCE === 'scantron' && G.students.length) {
+    zone.querySelector('.upload-label').textContent = 'Click to replace Scantron file';
+  }
   if (zone) setTimeout(function() { zone.focus(); }, 60);
 }
-function showFeedback(id, type, lines, dbgText) {
+function showFeedback(id, type, lines, dbgText, loaded) {
   var el=document.getElementById(id);
   if(!el) return;
   el.className='upload-feedback upload-feedback-'+type;
@@ -2646,7 +2661,7 @@ function showFeedback(id, type, lines, dbgText) {
   // Capture filename from the upload input
   var inputId = id === 'feedback-main' ? 'fi-main' : id === 'feedback-key' ? 'fi-key' : null;
   var rowId   = id === 'feedback-main' ? 'ua-main' : id === 'feedback-key' ? 'ua-key' : null;
-  if (rowId) setUploadRowLoaded(rowId, type === 'ok');
+  if (rowId) setUploadRowLoaded(rowId, loaded ?? (type === 'ok'));
   var filename = '';
   if (inputId) { var inp = document.getElementById(inputId); if (inp && inp.files && inp.files[0]) filename = inp.files[0].name; }
   _dbgStore[id] = { type: type, lines: lines, dbgText: dbgText||'', filename: filename };
@@ -2857,6 +2872,7 @@ function _portableStudents(students) {
     return {
       stream:     s.stream || '',
       courseCode: s.courseCode || '',
+      ...(s.streamAssignment === 'EN' || s.streamAssignment === 'FR' ? { streamAssignment:s.streamAssignment } : {}),
       outcomes:   Array.isArray(s.outcomes) ? s.outcomes.slice() : [],
       qmScores:   Array.isArray(s.qmScores) ? s.qmScores.slice() : [],
       scores:     Array.isArray(s.scores) ? s.scores.slice() : [],
@@ -2905,11 +2921,15 @@ function buildSessionDraftState() {
       coordinator: (document.getElementById('coordinator-name') || {}).value || '',
       engCode:     (document.getElementById('eng-code') || {}).value || '',
       freCode:     (document.getElementById('fre-code') || {}).value || '',
+      scantronEnCode: document.getElementById('scantron-en-code').value,
+      scantronFrCode: document.getElementById('scantron-fr-code').value,
       thresholds:  thresholds
     },
     flags: {
       G_SOURCE: G_SOURCE,
       G_DIF_ENABLED: G_DIF_ENABLED,
+      streamStatsEnabled: G_STREAM_STATS_ENABLED,
+      ...(G._legacyStreamMode ? {legacyStreamMode:true} : {}),
       G_ANALYSIS_TYPE: (typeof G_ANALYSIS_TYPE !== 'undefined') ? G_ANALYSIS_TYPE : 'mcq'
     },
     G: {
@@ -2938,7 +2958,9 @@ function buildSessionDraftState() {
 
 function saveSession() {
   // MCQ and feedback-only sessions are both valuable drafts.
-  if (_sessionAutosaveSuppressed || (!G._lastN && !(FB && FB.ready))) return;
+  if (_sessionAutosaveSuppressed || G._streamValidationPending || (!G._lastN && !(FB && FB.ready))) return;
+  if (G_SOURCE === 'scantron' && (scantronValidationMessage() ||
+      (scantronEnsureUploadValidation().rawUpload && !G_MCQ_CONFIRMED))) return;
   try {
     var payload = JSON.stringify(buildSessionDraftState());
     localStorage.setItem(_DRAFT_KEY, payload);
@@ -3022,6 +3044,8 @@ function resumeSession() {
     setVal('coordinator-name', f.coordinator);
     setVal('eng-code',    f.engCode);
     setVal('fre-code',    f.freCode);
+    setVal('scantron-en-code', f.scantronEnCode ?? '');
+    setVal('scantron-fr-code', f.scantronFrCode ?? '');
 
     // 2. Restore thresholds to DOM + sync sliders
     if (f.thresholds) {
@@ -3036,8 +3060,11 @@ function resumeSession() {
     var flags = d.flags || {};
     if (typeof flags.G_SOURCE      !== 'undefined') G_SOURCE      = flags.G_SOURCE;
     if (typeof flags.G_DIF_ENABLED !== 'undefined') G_DIF_ENABLED = flags.G_DIF_ENABLED;
+    G_STREAM_STATS_ENABLED = flags.streamStatsEnabled === true;
+    G._legacyStreamMode = flags.legacyStreamMode === true || typeof flags.streamStatsEnabled !== 'boolean';
     if (typeof G_ANALYSIS_TYPE     !== 'undefined' &&
         typeof flags.G_ANALYSIS_TYPE !== 'undefined') G_ANALYSIS_TYPE = flags.G_ANALYSIS_TYPE;
+    updateStreamFields();
 
     // 4. Restore G and ExamSession
     var savedG = d.G;
@@ -3052,6 +3079,23 @@ function resumeSession() {
     G._auditEvents = savedG.auditEvents || [];
     G._reviewedAt = savedG.reviewedAt || {};
     G._reconciliationConfirmation = savedG.reconciliationConfirmation || null;
+    var restoredSnapshot = G._reconciliationConfirmation?.snapshot;
+    G._reconciliation = {
+      resultsDetected:restoredSnapshot?.questionsDetected || G.nQ,
+      disclosureExcluded:restoredSnapshot?.disclosureExcluded || 0,
+      keyDetected:G.key.length,
+      keyUnscored:restoredSnapshot?.unscoredExcluded || 0
+    };
+    G._uploadValidation = null;
+    G_MCQ_CONFIRMED = !!G._reconciliationConfirmation;
+    var scantronValidation = scantronResetUploadValidation();
+    var examLength = G._reconciliationConfirmation?.snapshot?.scantronExamLength;
+    if (G_SOURCE === 'scantron' && examLength?.acknowledged && examLength.questions === G.nQ) {
+      scantronValidation.trailingResponses = {
+        acknowledged:true, affectedStudentRows:examLength.affectedStudentRows, locations:[]
+      };
+    }
+    G._streamValidationPending = false;
     G._isDemo = !!savedG.isDemo;
     // _lastN, _lastAlpha, _hasStream etc. restored for guard checks,
     // then overwritten by runAnalysis()
@@ -3499,6 +3543,7 @@ var TT = {
 // ── Source toggle ─────────────────────────────────────────────────────────
 var G_SOURCE = 'qm';
 var G_DIF_ENABLED = true;
+var G_STREAM_STATS_ENABLED = false;
 var G_DIRTY = false; // true when settings changed since last analysis
 var G_MCQ_CONFIRMED = false; // true once user confirms the analysis reconciliation
 var G_EXCL_VIEW     = 'clean'; // Exception view: 'clean' | 'init' | 'impact'
@@ -3555,7 +3600,18 @@ function clearDirty() {
   if (staleBar) staleBar.style.display = 'none';
 }
 function setSource(src) {
+  if (src === G_SOURCE) return;
   G_SOURCE = src;
+  G._streamValidationPending = false;
+  G._legacyStreamMode = false;
+  scantronResetUploadValidation();
+  G._uploadValidation = null;
+  G.students = []; G.key = []; G.nQ = 0;
+  G._reconciliation = null;
+  delete G._sourceFiles.results;
+  delete G._sourceFiles.answerKey;
+  document.getElementById('fi-main').value = '';
+  document.getElementById('fi-key').value = '';
   G_MCQ_CONFIRMED = false;
   G._reconciliationConfirmation=null;
   // Clear both previews whenever source changes
@@ -3641,25 +3697,19 @@ function updateScrollIndicators() {
   }
 }
 
-// ── High-res chart capture ────────────────────────────────────────────────
-// Creates an offscreen canvas at 3x the display size and redraws the chart
-// into it so the exported image is crisp at any size.
+// Draw a fresh chart for each report, independent of the interactive chart filter.
+function captureReportChart() {
+  var chart = document.createElement('canvas');
+  return drawNewDistChart('B', chart) ? chart : null;
+}
 
-function captureNewChartHiRes() {
-  var src = document.getElementById('new-dist-chart');
-  if (!src) return null;
-  var SCALE = 3;
-  var dpr = window.devicePixelRatio || 1;
-  var W = src.width / dpr;
-  var H = src.height / dpr;
-  var off = document.createElement('canvas');
-  off.width  = W * SCALE;
-  off.height = H * SCALE;
-  var ctx = off.getContext('2d');
-  ctx.scale(SCALE, SCALE);
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(src, 0, 0, src.width, src.height, 0, 0, W, H);
-  return off.toDataURL('image/png', 1.0);
+function updateReportChart(id) {
+  var img = document.getElementById(id);
+  var chart = img && captureReportChart();
+  if (!chart) return;
+  img.src = chart.toDataURL('image/png');
+  img.alt = reportScoreChartDescription();
+  img.style.display = 'block';
 }
 // ── State ─────────────────────────────────────────────────────────────────
 var G = { students:[], key:[], nQ:0, qLabels:[], qStatus:[], mcq:[], dif:[], exclusions:{}, _initial:null,
@@ -3808,7 +3858,7 @@ function captureSourceFileMetadata(kind, file) {
     window.crypto.subtle.digest('SHA-256', buffer).then(function(hash) {
       meta.sha256 = Array.from(new Uint8Array(hash)).map(function(b){ return b.toString(16).padStart(2, '0'); }).join('');
       meta.hashStatus = 'complete';
-      saveSession();
+      if (G._sourceFiles[kind] === meta) saveSession();
     }).catch(function() { meta.hashStatus = 'unavailable'; });
   }
   if (typeof file.arrayBuffer === 'function') {
@@ -3823,14 +3873,17 @@ function captureSourceFileMetadata(kind, file) {
 
 document.getElementById('fi-main').addEventListener('change', function(e) {
   if (e.target.files[0]) {
+    if (G_SOURCE === 'scantron') { uploadScantronFile(e.target.files[0]); return; }
     captureSourceFileMetadata('results', e.target.files[0]);
+    G._streamValidationPending = !!G._lastN;
     G_MCQ_CONFIRMED = false;
     G._reconciliationConfirmation=null;
     G.students=[]; G.nQ=0; G.qLabels=[]; G.qStatus=[]; G.elentraIds=[]; G._qmResultsMeta=null;
     qmResetUploadValidation('results');
-    scantronResetUploadValidation();
+    var validation = scantronResetUploadValidation();
     checkRunReady();
     readFile(e.target.files[0], function(err, rows, text, isCsv) {
+    if (G._scantronValidation !== validation) return;
     if (err) { showFeedback('feedback-main','err',[err]); return; }
     parseResults(text, rows, isCsv);
   }, false); }
@@ -3842,8 +3895,10 @@ document.getElementById('fi-key').addEventListener('change', function(e) {
     G._reconciliationConfirmation=null;
     G.key=[]; G._qmKeyMeta=null;
     qmResetUploadValidation('key');
+    var keyUpload = G._sourceFiles.answerKey;
     checkRunReady();
     readFile(e.target.files[0], function(err, rows, text, isCsv) {
+    if (G_SOURCE !== 'qm' || G._sourceFiles.answerKey !== keyUpload) return;
     if (err) { showFeedback('feedback-key','err',[err]); return; }
     parseKey(text, rows, isCsv);
   }, true); }
@@ -3947,6 +4002,7 @@ function readFile(f, cb, preferKeySheet) {
         cb('Could not read the text file: ' + err.message, null);
       }
     };
+    r.onerror = function() { cb('Could not read the text file. Select the file again.', null); };
     r.readAsText(f);
   } else {
     cb('Unsupported file type. Please upload an .xlsx, .csv, or .txt file.', null);
@@ -4004,12 +4060,11 @@ function qmUploadWarnings() {
   return v.resultsWarnings.concat(v.keyWarnings);
 }
 function scantronEnsureUploadValidation() {
-  if (!G._scantronValidation) G._scantronValidation={blockers:[],warnings:[],details:[]};
-  if (!G._scantronValidation.details) G._scantronValidation.details=[];
-  return G._scantronValidation;
+  return G._scantronValidation || scantronResetUploadValidation();
 }
 function scantronResetUploadValidation() {
-  G._scantronValidation={blockers:[],warnings:[],details:[]};
+  G._scantronValidation={blockers:[],warnings:[],details:[],reading:false,rawUpload:false,trailingResponses:null};
+  return G._scantronValidation;
 }
 function scantronAddUploadIssue(severity, message, locations) {
   var v=scantronEnsureUploadValidation();
@@ -4021,6 +4076,134 @@ function scantronAddUploadIssue(severity, message, locations) {
 }
 function scantronUploadBlockers() { return scantronEnsureUploadValidation().blockers.slice(); }
 function scantronUploadWarnings() { return scantronEnsureUploadValidation().warnings.slice(); }
+
+function scantronValidationMessage() {
+  var validation = scantronEnsureUploadValidation();
+  if (validation.reading) return 'Reading Scantron file…';
+  if (validation.blockers.length) return 'Correct Scantron upload errors';
+  if (validation.trailingResponses && !validation.trailingResponses.acknowledged) return 'Confirm the Scantron exam length';
+  return '';
+}
+
+function uploadScantronFile(file) {
+  captureSourceFileMetadata('results', file);
+  var validation = scantronResetUploadValidation();
+  validation.reading = true;
+  G_MCQ_CONFIRMED = false;
+  G._reconciliationConfirmation = null;
+  markDirty();
+  G.students = []; G.key = []; G.nQ = 0;
+  var preview = document.getElementById('scantron-preview');
+  var uploadLabel = document.querySelector('#ua-main .upload-label');
+  if (uploadLabel) uploadLabel.textContent = 'Click to upload Scantron file';
+  preview.innerHTML = '';
+  preview.style.display = 'none';
+  setUploadRowLoaded('ua-main', false);
+  document.getElementById('feedback-main').style.display = 'none';
+  checkRunReady();
+
+  if (!/\.txt$/i.test(file.name)) {
+    rejectScantronUpload('Select a Scantron export (.txt).');
+    return;
+  }
+  readFile(file, function(error, rows, text) {
+    if (G_SOURCE !== 'scantron' || G._scantronValidation !== validation) return;
+    if (error) { rejectScantronUpload(error); return; }
+    parseScantronResults(text);
+  }, false);
+}
+
+function rejectScantronUpload(message, guidance) {
+  scantronEnsureUploadValidation().reading = false;
+  scantronAddUploadIssue('blocker', message);
+  showFeedback('feedback-main','err',[message,guidance]);
+  checkRunReady();
+}
+
+function setScantronLengthAcknowledged(checkbox) {
+  var validation = scantronEnsureUploadValidation();
+  if (G_SOURCE !== 'scantron' || !validation.trailingResponses || validation.blockers.length) return;
+  validation.trailingResponses.acknowledged = checkbox.checked;
+  G_MCQ_CONFIRMED = false;
+  G._reconciliationConfirmation = null;
+  revalidateScantron();
+  document.getElementById('sc-acknowledge-length')?.focus();
+  checkRunReady();
+  srAnnounce(checkbox.checked ? 'Exam length acknowledged. Review and confirm the Scantron data to continue.' : 'Scantron exam length confirmation required.');
+}
+
+function streamAnalysisRequested() {
+  return G_ANALYSIS_TYPE !== 'fb' && (G_STREAM_STATS_ENABLED || G_DIF_ENABLED);
+}
+
+function streamConfiguration(source) {
+  var scantron = source === 'scantron';
+  return {
+    EN: normalizeStreamCode(document.getElementById(scantron ? 'scantron-en-code' : 'eng-code').value),
+    FR: normalizeStreamCode(document.getElementById(scantron ? 'scantron-fr-code' : 'fre-code').value)
+  };
+}
+
+function normalizeStreamCode(value) {
+  return String(value || '').replace(/\s+/g, '').toUpperCase();
+}
+
+function uploadedStreamCode(student, source) {
+  return (source === 'scantron' ? student.courseCode : student.stream) || '';
+}
+
+function studentStreamGroup(student, codes, source) {
+  if (student.streamAssignment === 'EN' || student.streamAssignment === 'FR') return student.streamAssignment;
+  var code = normalizeStreamCode(uploadedStreamCode(student, source));
+  if (!code) return '';
+  if (code === codes.EN) return 'EN';
+  if (code === codes.FR) return 'FR';
+  return '';
+}
+
+function streamValidation(source) {
+  var mapping = {EN:[], FR:[], unmatched:[], message:'', duplicateCodes:false};
+  if (!streamAnalysisRequested() || !G.students.length) return mapping;
+  var codes = streamConfiguration(source);
+  if (codes.EN && codes.EN === codes.FR) {
+    mapping.duplicateCodes = true;
+    mapping.message = 'Use different English and French codes in Configure.';
+    return mapping;
+  }
+  G.students.forEach(function(student, index) {
+    var group = studentStreamGroup(student, codes, source);
+    if (group) mapping[group].push(student);
+    else mapping.unmatched.push(index);
+  });
+  if (mapping.unmatched.length) {
+    var count = mapping.unmatched.length;
+    mapping.message = 'Assign '+count+' student'+(count===1?'':'s')+' to a language stream.';
+  }
+  return mapping;
+}
+
+function refreshStreamValidation() {
+  G._streamValidationPending = !!G.students.length;
+  G_MCQ_CONFIRMED = false;
+  G._reconciliationConfirmation = null;
+  if (G_SOURCE === 'scantron') revalidateScantron();
+  else updateQMPreview();
+  checkRunReady();
+}
+
+function setStreamStatisticsEnabled(enabled) {
+  G_STREAM_STATS_ENABLED = enabled;
+  streamSettingsChanged(false);
+}
+
+function streamSettingsChanged(clearAssignments) {
+  G._legacyStreamMode = false;
+  if (clearAssignments) G.students.forEach(function(student) { delete student.streamAssignment; });
+  markDirty();
+  updateStreamFields();
+  refreshStreamValidation();
+}
+
 function qmCleanItemWording(value) {
   return String(value||'')
     .replace(/<[^>]*>/g,' ')
@@ -4042,6 +4225,7 @@ function qmItemReference(value, qNum) {
 function parseResults(text, xlsxRows, isCsv) {
   // Route to separate Scantron parser — completely independent code path
   if (G_SOURCE === 'scantron') { parseScantronResults(text); return; }
+  G._legacyStreamMode = false;
   qmResetUploadValidation('results');
   G._reconciliation={resultsDetected:0,disclosureExcluded:0,resultsUnscored:[],keyDetected:0,keyUnscored:0};
 
@@ -4091,8 +4275,6 @@ function parseResults(text, xlsxRows, isCsv) {
 
   // Build header map
   var h = hRow.map(function(c){ return String(c||'').trim().toLowerCase(); });
-  var engCode = (document.getElementById('eng-code').value||'E').trim().toUpperCase();
-  var freCode = (document.getElementById('fre-code').value||'F').trim().toUpperCase();
 
   // Identify special columns
   var streamCol = -1, idCol = -1, lastCol = -1, firstCol = -1;
@@ -4105,6 +4287,8 @@ function parseResults(text, xlsxRows, isCsv) {
 
   // Content-based stream detection fallback
   if (streamCol === -1) {
+    var engCode = (document.getElementById('eng-code').value||'E').trim().toUpperCase();
+    var freCode = (document.getElementById('fre-code').value||'F').trim().toUpperCase();
     for (var i = 0; i < Math.min(h.length, 20); i++) {
       var hits = 0;
       for (var ri = 0; ri < Math.min(dataRows.length, 10); ri++) {
@@ -4385,7 +4569,6 @@ function parseResults(text, xlsxRows, isCsv) {
   var notes = [];
   if (G._hasDisclosure) notes.push('Non-disclosure agreement question excluded.');
   if (skippedUnscoredResults > 0) notes.push(skippedUnscoredResults + ' unscored or placeholder question'+(skippedUnscoredResults!==1?'s':'')+' excluded.');
-  if (G_DIF_ENABLED && !hasStream) notes.push('⚠ Language stream not detected — DIF analysis will be unavailable.');
   if (isCsv) notes.push('ℹ CSV uploaded — question labels are sequential. Merged-cell headers from QM may not be present.');
 
   var lines = [
@@ -4423,8 +4606,6 @@ function parseResults(text, xlsxRows, isCsv) {
   var q10scores = s0 ? G.qLabels.slice(0,10).map(function(_,i){
     return 'Q'+(i+1)+'='+(s0.qmScores&&s0.qmScores[i]!==undefined?s0.qmScores[i]:'?');
   }).join(' | ') : 'n/a';
-  var unmatchedCount = G.students.filter(function(s){ return s.stream !== engCode && s.stream !== freCode; }).length;
-  if (G_DIF_ENABLED && unmatchedCount>0) qmAddUploadIssue('results','warning',unmatchedCount+' student row'+(unmatchedCount!==1?'s use':' uses')+' an unrecognised or blank language-stream code.',G.students.map(function(s,idx){return {s:s,idx:idx};}).filter(function(entry){return entry.s.stream!==engCode&&entry.s.stream!==freCode;}).map(function(entry){return {row:entry.idx+1,sourceRow:entry.s._sourceRow,studentId:entry.s.id,field:'stream'};}));
   var resultBlockers=qmEnsureUploadValidation().resultsBlockers;
   var resultWarnings=qmEnsureUploadValidation().resultsWarnings;
   if (resultBlockers.length) visibleLines.push('Cannot confirm: '+resultBlockers.join(' '));
@@ -4443,16 +4624,11 @@ function parseResults(text, xlsxRows, isCsv) {
     (G_DIF_ENABLED && hasStream
       ? 'Stream breakdown: '+streamCodes.map(function(sc){return sc+': '+G.students.filter(function(s){return s.stream===sc;}).length+' students';}).join(', ')+'.\n'
       : '') +
-    (G_DIF_ENABLED
-      ? (unmatchedCount > 0
-          ? unmatchedCount+' row'+(unmatchedCount!==1?'s':'')+' had a stream code that did not match EN ("'+engCode+'") or FR ("'+freCode+'"). These students are included in overall stats but will not be assigned to a stream for DIF analysis. Check the stream codes in the Data Source & DIF section if this is unexpected.\n'
-          : 'All student rows matched a recognised stream code.\n')
-      : '') +
     '\n' +
     'ANSWER PREVIEW (first student, Q1–Q10)\n' +
     q10preview;
 
-  showFeedback('feedback-main', resultBlockers.length ? 'err' : ((resultWarnings.length || (G_DIF_ENABLED && !hasStream)) ? 'warn' : 'ok'), visibleLines, dbg);
+  showFeedback('feedback-main', resultBlockers.length ? 'err' : (resultWarnings.length ? 'warn' : 'ok'), visibleLines, dbg);
   document.getElementById('key-card').style.display = 'block';
   checkRunReady();
   if (G_SOURCE !== 'scantron') updateQMPreview();
@@ -4697,12 +4873,16 @@ function parseKey(text, xlsxRows, isCsv) {
 // Blank or * = unanswered = score 0
 // ══════════════════════════════════════════════════════════════════════════
 function parseScantronResults(text) {
-  scantronResetUploadValidation();
+  G._legacyStreamMode = false;
+  var validation = scantronResetUploadValidation();
+  G._streamValidationPending = false;
+  validation.rawUpload = true;
+  G_MCQ_CONFIRMED = false;
+  G._reconciliationConfirmation = null;
+  G.students = []; G.key = []; G.nQ = 0;
   if (!text || !text.trim()) {
-    showFeedback('feedback-main','err',[
-      'The Scantron file appears to be empty.',
-      'Please check the file and try again.'
-    ],''); return;
+    rejectScantronUpload('The Scantron file appears to be empty.', 'Please check the file and try again.');
+    return;
   }
 
   var lines = text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n');
@@ -4715,10 +4895,8 @@ function parseScantronResults(text) {
   }
 
   if (dataRows.length < 2) {
-    showFeedback('feedback-main','err',[
-      'Could not find enough rows in the Scantron file.',
-      'Expected a MASTER key row followed by student rows.'
-    ],''); return;
+    rejectScantronUpload('Could not find enough rows in the Scantron file.', 'Expected a MASTER key row followed by student rows.');
+    return;
   }
 
   var numToLetter = function(n) {
@@ -4740,10 +4918,8 @@ function parseScantronResults(text) {
   var nQ         = keyLetters.length;
 
   if (nQ === 0) {
-    showFeedback('feedback-main','err',[
-      'No questions found in the MASTER key row.',
-      'Check that the file is the correct Scantron export.'
-    ],''); return;
+    rejectScantronUpload('No questions found in the MASTER key row.', 'Check that the file is the correct Scantron export.');
+    return;
   }
   var invalidKeyQuestions=[];
   keyRaw.forEach(function(value, idx){
@@ -4753,8 +4929,6 @@ function parseScantronResults(text) {
     scantronAddUploadIssue('blocker','Missing or unsupported MASTER answer-key value at question'+(invalidKeyQuestions.length===1?' ':'s ')+invalidKeyQuestions.join(', ')+'. Expected values 1–5.',invalidKeyQuestions.map(function(qNum){return {sourceRow:1,question:qNum,questionLabel:qNum,field:'key'};}));
   }
 
-  var enCode = ((document.getElementById('scantron-en-code')||{value:''}).value || '').trim();
-  var frCode = ((document.getElementById('scantron-fr-code')||{value:''}).value || '').trim();
   var students  = [];
   var unmatched = [];
   var shortRows=[];
@@ -4802,10 +4976,8 @@ function parseScantronResults(text) {
   }
 
   if (students.length === 0) {
-    showFeedback('feedback-main','err',[
-      'No student rows could be parsed from the Scantron file.',
-      'Check that the file format is correct.'
-    ],''); return;
+    rejectScantronUpload('No student rows could be parsed from the Scantron file.', 'Check that the file format is correct.');
+    return;
   }
   var idCounts={};
   students.forEach(function(student){
@@ -4816,7 +4988,12 @@ function parseScantronResults(text) {
   if (blankIdRows.length) scantronAddUploadIssue('blocker','Blank student ID found on row'+(blankIdRows.length===1?' ':'s ')+blankIdRows.join(', ')+'.',blankIdRows.map(function(row){return {row:row-1,sourceRow:row,field:'studentId'};}));
   if (duplicateIds.length) scantronAddUploadIssue('blocker','Duplicate student ID'+(duplicateIds.length===1?' ':'s ')+duplicateIds.slice(0,10).join(', ')+(duplicateIds.length>10?'…':'')+'.',students.map(function(s,idx){return {s:s,idx:idx};}).filter(function(entry){return duplicateIds.indexOf(entry.s.id)>=0;}).map(function(entry){return {row:entry.idx+1,sourceRow:entry.s._sourceRow,studentId:entry.s.id,field:'studentId'};}));
   if (shortRows.length) scantronAddUploadIssue('blocker','Student row'+(shortRows.length===1?' ':'s ')+shortRows.join(', ')+' did not contain all '+nQ+' response columns.',shortRows.map(function(row){return {row:row-1,sourceRow:row,field:'response'};}));
-  if (excessResponseRows.length) scantronAddUploadIssue('blocker','Student row'+(excessResponseRows.length===1?' ':'s ')+excessResponseRows.join(', ')+' contained responses beyond the end of the MASTER answer key. Check for a blank trailing key value.',excessResponseRows.map(function(row){return {row:row-1,sourceRow:row,field:'response'};}));
+  if (excessResponseRows.length) {
+    validation.trailingResponses = {
+      acknowledged:false, affectedStudentRows:excessResponseRows.length,
+      locations:excessResponseRows.map(function(row){return {row:row-1,sourceRow:row,field:'response'};})
+    };
+  }
   if (invalidResponseRows.length) scantronAddUploadIssue('blocker','Unsupported response value found at '+invalidResponseRows.slice(0,10).join('; ')+(invalidResponseRows.length>10?'…':'')+'. Expected values 1–5 or blank.',invalidResponseLocations);
 
   // Store into G — same structure as QM path
@@ -4829,58 +5006,11 @@ function parseScantronResults(text) {
   G._hasStream = false; // will be set properly in runAnalysis
   G._reconciliation={resultsDetected:nQ,disclosureExcluded:0,resultsUnscored:[],keyDetected:nQ,keyUnscored:0};
 
-  // Quick scan for unrecognised course codes to flag in upload feedback
-  var enCodeNow = ((document.getElementById('scantron-en-code')||{value:''}).value||'').trim().toUpperCase();
-  var frCodeNow = ((document.getElementById('scantron-fr-code')||{value:''}).value||'').trim().toUpperCase();
-  var badRows = [];
-  if (enCodeNow || frCodeNow) {
-    students.forEach(function(s, idx) {
-      var cc = (s.courseCode||'').toUpperCase();
-      if (cc !== enCodeNow && cc !== frCodeNow) {
-        badRows.push({ row: idx+2, id: s.id, name: s.name, courseCode: s.courseCode });
-      }
-    });
-  }
-
-  var feedType, feedLines, dbgText = '';
-  if (badRows.length > 0) {
-    feedType = 'warn';
-    feedLines = [
-      badRows.length + ' student' + (badRows.length>1?'s':'')+' have unrecognised course codes.',
-      'Students scanned: '+students.length+' total · '+nQ+' questions · Key: Q1–Q10: '+keyLetters.slice(0,10).join(', '),
-      'If DIF is on, you\'ll be able to correct codes directly when you click Run Analysis.',
-    ];
-    dbgText =
-      'FILE FORMAT\n' +
-      'Detected as: Scantron tab-delimited export.\n\n' +
-      'QUESTIONS\n' +
-      nQ+' questions detected from MASTER key row (trailing empty columns trimmed).\n' +
-      'Answer key (Q1\u2013Q'+Math.min(nQ,10)+'): '+keyLetters.slice(0,10).join(', ')+(nQ>10?' \u2026':'')+'\n\n' +
-      'STUDENTS\n' +
-      students.length+' student rows found.\n\n' +
-      'UNMATCHED COURSE CODES\n' +
-      'The following rows had a course code that was not recognised. Use the correction modal when you run analysis, or check that the course codes in the Data Source &amp; DIF section are correct.\n\n' +
-      badRows.map(function(u){
-        return 'Row '+u.row+':  Student ID: '+(u.id||'\u2014')+',  Name: '+(u.name||'\u2014')+',  Code found: \"'+(u.courseCode||'(blank)')+'\"';
-      }).join('\n');
-  } else {
-    feedType = 'ok';
-    feedLines = [
-      'Scantron file loaded \u2014 '+students.length+' students \u00b7 '+nQ+' questions.',
-      'All course codes recognised. Key read from MASTER row.',
-    ];
-    dbgText =
-      'FILE FORMAT\n' +
-      'Detected as: Scantron tab-delimited export.\n\n' +
-      'QUESTIONS\n' +
-      nQ+' questions detected from MASTER key row (trailing empty columns trimmed).\n' +
-      'Answer key (Q1\u2013Q'+Math.min(nQ,10)+'): '+keyLetters.slice(0,10).join(', ')+(nQ>10?' \u2026':'')+'\n\n' +
-      'STUDENTS\n' +
-      students.length+' student rows found. All course codes matched a recognised stream.';
-  }
-
-  showFeedback('feedback-main', feedType, feedLines, dbgText);
-  renderScantronPreview(students, keyLetters, nQ, badRows);
+  showFeedback('feedback-main','ok',[
+    'Scantron file loaded.',
+    students.length+' students · '+nQ+' questions from the MASTER key.'
+  ],'',true);
+  renderScantronPreview(students, keyLetters, nQ);
   checkRunReady();
 }
 // ── Resizable table columns ───────────────────────────────────────────────
@@ -4972,22 +5102,9 @@ function analysisReconciliationSnapshot(source) {
     });
   }
 
-  var enCode,frCode,unmatched=0,nEN=0,nFR=0;
-  if(source==='scantron') {
-    enCode=((document.getElementById('scantron-en-code')||{value:''}).value||'').trim().toUpperCase();
-    frCode=((document.getElementById('scantron-fr-code')||{value:''}).value||'').trim().toUpperCase();
-    students.forEach(function(s){
-      var code=(s.courseCode||'').toUpperCase();
-      if(code===enCode)nEN++;else if(code===frCode)nFR++;else unmatched++;
-    });
-  } else {
-    enCode=((document.getElementById('eng-code')||{value:'E'}).value||'E').trim().toUpperCase();
-    frCode=((document.getElementById('fre-code')||{value:'F'}).value||'F').trim().toUpperCase();
-    students.forEach(function(s){
-      var code=(s.stream||'').toUpperCase();
-      if(code===enCode)nEN++;else if(code===frCode)nFR++;else unmatched++;
-    });
-  }
+  var mapping=streamValidation(source);
+  var nEN=mapping.EN.length, nFR=mapping.FR.length;
+  var unmatched=mapping.unmatched.length;
 
   var validation=source==='qm'?qmEnsureUploadValidation():source==='scantron'?scantronEnsureUploadValidation():null;
   var blockers=source==='scantron'&&validation?validation.blockers.slice():validation?validation.resultsBlockers.concat(validation.keyBlockers):[];
@@ -4999,12 +5116,11 @@ function analysisReconciliationSnapshot(source) {
     validation.resultsBlockers.some(function(message){return /between (?:the )?results(?: file)? and (?:the )?(?:answer )?key|differs between results and key/i.test(message);})
   );
   var keyMatched=source==='scantron'
-    ? key.length===(G.nQ||0)
+    ? G.nQ>0&&key.length===G.nQ
     : key.length===(G.nQ||0)&&(rec.keyDetected||0)>0&&!crossFileBlocked;
   var reviewSignals=warnings.length;
   if(missingResponses>0)reviewSignals++;
   if(scoreMismatches>0)reviewSignals++;
-  if(G_DIF_ENABLED&&unmatched>0&&!warnings.some(function(w){return /stream|course code/i.test(w);}))reviewSignals++;
 
   var snapshot={
     source:source,students:students.length,questionsDetected:detected,
@@ -5015,6 +5131,13 @@ function analysisReconciliationSnapshot(source) {
     scoreMismatches:scoreMismatches,nEN:nEN,nFR:nFR,unmatchedStreams:unmatched,
     blockers:blockers.slice(),warnings:warnings.slice(),reviewSignals:reviewSignals
   };
+  if (source==='scantron' && validation.trailingResponses) {
+    snapshot.scantronExamLength = {
+      questions:G.nQ,
+      affectedStudentRows:validation.trailingResponses.affectedStudentRows,
+      acknowledged:validation.trailingResponses.acknowledged
+    };
+  }
   G._missingResponseLocations=missingResponseLocations;
   G._reconciliationSnapshot=snapshot;
   return snapshot;
@@ -5034,23 +5157,31 @@ function reconciliationCell(id,label,value,detail,status) {
 function renderAnalysisReconciliation(source) {
   var s=analysisReconciliationSnapshot(source);
   var blocked=s.blockers.length>0||!s.keyMatched;
+  var needsExamLength = s.scantronExamLength && !s.scantronExamLength.acknowledged;
+  var mapping = streamValidation(source);
   var summary=blocked
     ? s.blockers.length+' blocking issue'+(s.blockers.length===1?'':'s')+' must be corrected'
+    : needsExamLength ? 'Exam length confirmation required'
+    : mapping.message ? 'Language stream validation required'
     : s.reviewSignals>0
       ? 'Ready with '+s.reviewSignals+' item'+(s.reviewSignals===1?'':'s')+' to review'
       : 'All checks reconciled — ready to confirm';
-  var summaryStatus=blocked?'bad':s.reviewSignals>0?'warn':'ok';
+  var summaryStatus=blocked?'bad':needsExamLength||mapping.message||s.reviewSignals>0?'warn':'ok';
   var keyValue=source==='scantron'
     ? s.keyEntries+' embedded key entries matched'
     : s.keyEntries+' of '+s.scoredQuestions+' entries matched';
   var keyDetail=source==='scantron'?'Read from the MASTER row':'Question number, ID/version and wording checked';
-  var streamValue=!G_DIF_ENABLED?'Not requested':s.nEN+' EN · '+s.nFR+' FR';
-  var streamDetail=!G_DIF_ENABLED?'DIF is turned off':s.unmatchedStreams?(s.unmatchedStreams+' student'+(s.unmatchedStreams===1?'':'s')+' still unmatched'):'All students matched';
+  var streamValue=!streamAnalysisRequested()?'Not requested':s.nEN+' EN · '+s.nFR+' FR';
+  var streamDetail=streamAnalysisRequested() ? mapping.message ||
+    (G_DIF_ENABLED && (!s.nEN || !s.nFR) ? 'DIF needs both groups. Stream statistics are available for the group present.' : 'All students assigned') : '';
   var unscoredDetail=(s.unscoredExcluded&&G._reconciliation&&G._reconciliation.resultsUnscored&&G._reconciliation.resultsUnscored.length)
     ? 'Question'+(G._reconciliation.resultsUnscored.length===1?' ':'s ')+G._reconciliation.resultsUnscored.join(', ')
     : 'None detected';
   var actionHtml=blocked
     ? '<div class="recon-action" style="background:#fff0f0;border:1px solid #f0c0c0;color:#7a1010"><div><strong>Must fix before analysis.</strong><br><span style="font-size:11px">Correct the blocking findings shown below, then upload the affected file again.</span></div><button onclick="returnToUploadFiles(\''+source+'\')" class="btn-dl-secondary">Return to uploads</button></div>'
+    : needsExamLength
+      ? '<div class="recon-action" style="background:#fff8e6;border:1px solid #ead49a;color:#7a4700"><div><strong>Confirm the Scantron exam length.</strong><br><span style="font-size:11px">Review the MASTER key and the affected rows below.</span></div></div>'
+    : mapping.message ? ''
     : s.reviewSignals>0
       ? '<div class="recon-action" style="background:#fff8e6;border:1px solid #ead49a;color:#7a4700"><div><strong>Review recommended.</strong><br><span style="font-size:11px">Check the highlighted findings. If the interpretation is correct, confirm and continue below.</span></div><button onclick="'+(source==='scantron'?'revalidateScantron()':'updateQMPreview()')+'" class="btn-dl-secondary">Re-validate</button></div>'
       : '<div class="recon-action" style="background:#edf8ed;border:1px solid #b9deb9;color:#1a5c1a"><div><strong>Ready to confirm.</strong><br><span style="font-size:11px">All required checks passed. Review the summary, then confirm and continue below.</span></div></div>';
@@ -5062,6 +5193,13 @@ function renderAnalysisReconciliation(source) {
       '<span id="recon-status" style="font-size:11px;font-weight:700;color:'+(summaryStatus==='bad'?'var(--s-hard)':summaryStatus==='warn'?'#8a5200':'#1a5c1a')+';background:'+(summaryStatus==='bad'?'#fff0f0':summaryStatus==='warn'?'#fff8e6':'#edf8ed')+';border:1px solid '+(summaryStatus==='bad'?'#f0c0c0':summaryStatus==='warn'?'#ead49a':'#b9deb9')+';border-radius:20px;padding:4px 10px;white-space:nowrap">'+escHtml(summary)+'</span>'+
     '</div>'+
     actionHtml+
+    (mapping.message || mapping.EN.concat(mapping.FR).some(function(student){return student.streamAssignment;})
+      ? '<div id="stream-assignment-status" class="recon-action" style="'+(mapping.message
+        ? 'background:#fff8e6;border:1px solid #ead49a;color:#7a4700'
+        : 'background:#edf8ed;border:1px solid #b9deb9;color:#1a5c1a')+'"><div>'+
+        escHtml(mapping.message || 'Manual assignments saved. All students are assigned to a language stream.')+'</div>'+
+        (!blocked && !mapping.duplicateCodes ? '<button id="assign-language-streams" type="button" class="btn-dl-secondary" onclick="openUnmatchedModal()">'+(mapping.message?'Assign streams':'Review assignments')+'</button>' : '')+
+        '</div>' : '')+
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:7px">'+
       reconciliationCell('recon-students','Students included',String(s.students),'All parsed student rows','ok')+
       reconciliationCell('recon-detected','Questions detected',String(s.questionsDetected),s.scoredQuestions+' retained for scoring','ok')+
@@ -5070,8 +5208,8 @@ function renderAnalysisReconciliation(source) {
       reconciliationCell('recon-key-match','Answer key match',keyValue,keyDetail,s.keyMatched?'ok':'bad')+
       reconciliationCell('recon-denominator','Effective denominator',String(s.effectiveDenominator),s.activeExceptions?s.activeExceptions+' active exception'+(s.activeExceptions===1?'':'s'):'Before any new exceptions','ok')+
       reconciliationCell('recon-missing','Missing responses',String(s.missingResponses),'Across all retained student responses',s.missingResponses?'warn':'ok')+
-      reconciliationCell('recon-streams','Language streams',streamValue,streamDetail,(G_DIF_ENABLED&&s.unmatchedStreams)?'warn':'ok')+
-      reconciliationCell('recon-warning-count','Upload findings',s.blockers.length+' blocking · '+s.warnings.length+' warning'+(s.warnings.length===1?'':'s'),'Details appear below',blocked?'bad':s.warnings.length?'warn':'ok')+
+      reconciliationCell('recon-streams','Language streams',streamValue,streamDetail,mapping.message?'warn':'ok')+
+      reconciliationCell('recon-warning-count','Upload findings',s.blockers.length+' blocking · '+s.warnings.length+' warning'+(s.warnings.length===1?'':'s')+(needsExamLength?' · exam length pending':''),'Details appear below',blocked?'bad':needsExamLength||s.warnings.length?'warn':'ok')+
     '</div>'+
     (s.scoreMismatches>0?'<div id="recon-score-warning" role="alert" style="margin-top:9px;padding:9px 12px;background:#fff8e6;border:1px solid #ead49a;border-radius:7px;font-size:11.5px;color:#7a4700"><strong>Score discrepancy found:</strong> '+s.scoreMismatches+' of '+s.scoreCompared+' QuestionMark score values differ from scores rebuilt using the uploaded answer key. AQP will use the uploaded answer key; verify that the correct key file was selected before continuing.</div>':'')+
   '</section>';
@@ -5185,27 +5323,9 @@ function updateQMPreview() {
 }
 
 function renderQMPreview(el) {
-  var enCode = ((document.getElementById('eng-code')||{value:'E'}).value||'E').trim().toUpperCase();
-  var frCode = ((document.getElementById('fre-code')||{value:'F'}).value||'F').trim().toUpperCase();
-
-  var nEN = 0, nFR = 0, nUnmatched = 0;
-  G.students.forEach(function(s) {
-    var st = (s.stream||'').toUpperCase();
-    if (st === enCode) nEN++;
-    else if (st === frCode) nFR++;
-    else nUnmatched++;
-  });
-
-  // Distinct unmatched stream codes
-  var unmatchedMap = {};
-  G.students.forEach(function(s) {
-    var st = (s.stream||'').toUpperCase();
-    if (st !== enCode && st !== frCode) {
-      var k = s.stream||'(blank)';
-      unmatchedMap[k] = (unmatchedMap[k]||0) + 1;
-    }
-  });
-  var unmatchedCodes = Object.keys(unmatchedMap).sort();
+  var codes = streamConfiguration('qm');
+  var mapping = streamValidation('qm');
+  var showStreams = streamAnalysisRequested();
 
   // Cross-file validation
   var keyCount = G.key.length;
@@ -5230,15 +5350,15 @@ function renderQMPreview(el) {
 
   // Student row builder
   function buildQmStudentRow(s, idx, compact) {
-    var st = (s.stream||'').toUpperCase();
-    var isEN = st === enCode, isFR = st === frCode;
+    var group = mapping.duplicateCodes ? '' : studentStreamGroup(s, codes, 'qm');
+    var isEN = group === 'EN', isFR = group === 'FR';
     var isUnmatched = !isEN && !isFR;
     var streamBadge = isEN
       ? '<span style="display:inline-block;font-size:10px;font-weight:600;color:#0c447c;background:#e6f1fb;border-radius:4px;padding:1px 7px">EN</span>'
       : isFR
         ? '<span style="display:inline-block;font-size:10px;font-weight:600;color:#3b6d11;background:#eaf3de;border-radius:4px;padding:1px 7px">FR</span>'
         : '<span style="display:inline-block;font-size:10px;font-weight:600;color:#856404;background:#fff3cd;border-radius:4px;padding:1px 7px">? unmatched</span>';
-    var rowBg = (G_DIF_ENABLED && isUnmatched) ? 'background:#fffbf0' : '';
+    var rowBg = (showStreams && isUnmatched) ? 'background:#fffbf0' : '';
     var p = compact ? '5px 12px' : '7px 12px';
     function answerSpans(answers){return answers.map(function(a,qIndex){return '<span data-upload-question="'+(qIndex+1)+'" title="Question '+(qIndex+1)+'" style="display:inline-block;min-width:18px;text-align:center;border-radius:3px">'+(a?a.toUpperCase():'—')+'</span>';}).join(' ');}
     var ansShort = s.outcomes ? answerSpans(s.outcomes.slice(0,5)) : '—';
@@ -5248,8 +5368,8 @@ function renderQMPreview(el) {
       '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);color:var(--c-muted);font-size:12px">'+(idx+1)+'</td>' +
       '<td data-upload-field="studentId" style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-size:12px">'+(s.id||'—')+'</td>' +
       '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-size:12px">'+(s.last&&s.first?s.last+', '+s.first:s.last||s.first||'—')+'</td>' +
-      (G_DIF_ENABLED ? '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-family:monospace;font-size:12px">'+(s.stream||'—')+'</td>' : '') +
-      (G_DIF_ENABLED ? '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-size:12px">'+streamBadge+'</td>' : '') +
+      (showStreams ? '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-family:monospace;font-size:12px">'+escHtml(s.stream||'—')+'</td>' : '') +
+      (showStreams ? '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-size:12px">'+streamBadge+'</td>' : '') +
       '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-family:monospace;font-size:12px">'+ansCell+'</td></tr>';
   }
 
@@ -5257,7 +5377,7 @@ function renderQMPreview(el) {
   var studentRowsHtml    = G.students.slice(0, PREVIEW_N).map(function(s,i){ return buildQmStudentRow(s,i,false); }).join('');
   var allStudentRowsHtml = G.students.map(function(s,i){ return buildQmStudentRow(s,i,true); }).join('');
 
-  var colHeaders = G_DIF_ENABLED
+  var colHeaders = showStreams
     ? ['Row','Student ID','Name','Stream code','Stream','Q1–Q5 answers']
     : ['Row','Student ID','Name','Q1–Q5 answers'];
   var thHtml = '<thead><tr style="background:var(--c-surface)">' +
@@ -5273,29 +5393,6 @@ function renderQMPreview(el) {
   if (inpKey  && inpKey.files  && inpKey.files[0])  fnKey  = inpKey.files[0].name;
 
   // Unmatched summary
-  var unmatchedSummary = '';
-  if (G_DIF_ENABLED && unmatchedCodes.length > 0) {
-    unmatchedSummary =
-      '<div style="padding:10px 14px;background:#fffbf0;border-top:0.5px solid #f0e0a0">' +
-        '<div style="font-size:11px;font-weight:600;color:#856404;margin-bottom:6px">⚠ '+nUnmatched+' student'+(nUnmatched!==1?'s':'')+' had unrecognised stream codes — breakdown below. These students will be prompted for stream assignment when you run the analysis.</div>' +
-        '<table style="width:auto;border-collapse:collapse;font-size:11px">' +
-          '<thead><tr>' +
-            '<th style="text-align:left;padding:4px 12px 4px 0;color:var(--c-muted);font-weight:500;border-bottom:0.5px solid #e8d8a0">Code found in file</th>' +
-            '<th style="text-align:right;padding:4px 12px;color:var(--c-muted);font-weight:500;border-bottom:0.5px solid #e8d8a0">Students</th>' +
-            '<th style="text-align:left;padding:4px 12px;color:var(--c-muted);font-weight:500;border-bottom:0.5px solid #e8d8a0">Status</th>' +
-          '</tr></thead><tbody>' +
-          unmatchedCodes.map(function(code) {
-            return '<tr>' +
-              '<td style="padding:4px 12px 4px 0;font-family:monospace;color:var(--c-primary)">'+escHtml(code)+'</td>' +
-              '<td style="padding:4px 12px;text-align:right;color:var(--c-primary)">'+unmatchedMap[code]+'</td>' +
-              '<td style="padding:4px 12px"><span style="font-size:10px;font-weight:600;color:#856404;background:#fff3cd;border-radius:4px;padding:1px 7px">No match</span></td>' +
-            '</tr>';
-          }).join('') +
-        '</tbody></table>' +
-        '<div style="font-size:11px;color:#a07020;margin-top:6px">To fix globally: update the EN/FR stream code fields in the Data Source &amp; DIF section and click <strong>Re-validate</strong> below. For a permanent fix, correct the stream codes in the source file and re-upload.</div>' +
-      '</div>';
-  }
-
   // Mismatch warning
   var mismatchWarning = mismatch
     ? '<div style="padding:9px 14px;background:#fff0f0;border-top:0.5px solid #f0c0c0;font-size:11px;color:#7a1010;font-weight:500">' +
@@ -5305,7 +5402,7 @@ function renderQMPreview(el) {
   var uploadBlockers=qmUploadBlockers();
   var uploadWarnings=qmUploadWarnings();
   var reconciliationSnapshot=analysisReconciliationSnapshot('qm');
-  var reconciliationBlocked=uploadBlockers.length>0||!reconciliationSnapshot.keyMatched;
+  var reconciliationBlocked=uploadBlockers.length>0||!reconciliationSnapshot.keyMatched||!!mapping.message;
   var validationDetails=qmEnsureUploadValidation().details||[];
   var blockerDetails=validationDetails.filter(function(issue){return issue.severity==='blocker';});
   var warningDetails=validationDetails.filter(function(issue){return issue.severity!=='blocker';});
@@ -5334,11 +5431,11 @@ function renderQMPreview(el) {
     mismatchWarning +
     uploadValidationHtml +
     // KPI row
-    '<div style="display:grid;grid-template-columns:repeat('+(G_DIF_ENABLED?'4':'2')+',1fr);gap:0;border-bottom:0.5px solid var(--c-border)">' +
+    '<div style="display:grid;grid-template-columns:repeat('+(showStreams?'4':'2')+',1fr);gap:0;border-bottom:0.5px solid var(--c-border)">' +
       _previewKPI('Students', G.students.length, 'rows detected') +
       _previewKPI('Questions', qCount, 'in results file') +
-      (G_DIF_ENABLED ? _previewKPI('EN stream', nEN, enCode||'—', 'var(--s-easy)') : '') +
-      (G_DIF_ENABLED ? _previewKPI('FR stream', nFR, frCode||'—', '#3b6d11') : '') +
+      (showStreams ? _previewKPI('EN stream', mapping.EN.length, escHtml(codes.EN||'—'), 'var(--s-easy)') : '') +
+      (showStreams ? _previewKPI('FR stream', mapping.FR.length, escHtml(codes.FR||'—'), '#3b6d11') : '') +
     '</div>' +
     // Key section
     '<div style="border-bottom:0.5px solid var(--c-border)">' +
@@ -5362,7 +5459,6 @@ function renderQMPreview(el) {
         '<table id="qm-students-preview" style="width:100%;border-collapse:collapse">'+thHtml+'<tbody>'+studentRowsHtml+'</tbody></table>' +
         '<table id="qm-students-all" style="width:100%;border-collapse:collapse;display:none">'+thHtml+'<tbody>'+allStudentRowsHtml+'</tbody></table>' +
       '</div>' +
-      unmatchedSummary +
     '</div>' +
     // Action row
     '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--c-surface);border-top:0.5px solid var(--c-border)">' +
@@ -5408,6 +5504,7 @@ function qmToggle(section) {
 
 // ── PDF export (D1) ───────────────────────────────────────────────────────────
 function exportReportPDF(type) {
+  if ((type === 'dif' || type === 'combined') && !hasDifResults()) return;
   if (!G._lastN) { alert('Run an analysis first, then export.'); return; }
   recordAuditEvent('report_generated',{report:type,format:'pdf'});
 
@@ -5493,7 +5590,21 @@ function getReviewQueueQuestions() {
   return list.sort(function(a,b){return a-b;});
 }
 
+function hasDifResults() {
+  return !!(G_DIF_ENABLED && G._hasStream && G.dif?.length);
+}
+
+function scoreDistributionBins(scores) {
+  var bins = Array(10).fill(0);
+  scores.forEach(function(score) {
+    var index = Math.max(0, Math.min(bins.length-1, Math.floor(score/10)));
+    bins[index]++;
+  });
+  return bins;
+}
+
 function buildAuditSnapshot() {
+  var streamCodes = G._lastStreamCodes || {};
   var missingResponses=0;
   (G.students||[]).forEach(function(s){
     var answers=Array.isArray(s.outcomes)?s.outcomes:[];
@@ -5517,10 +5628,10 @@ function buildAuditSnapshot() {
     demonstration:!!G._isDemo,
     sourceFiles:JSON.parse(JSON.stringify(G._sourceFiles||{})),
     analysisTimestamps:{sessionCreated:ExamSession.createdAt?ExamSession.createdAt.toISOString():null,lastMcqRun:ExamSession.lastMcqAt?ExamSession.lastMcqAt.toISOString():null,lastFeedbackRun:ExamSession.lastFeedbackAt?ExamSession.lastFeedbackAt.toISOString():null,reconciliationConfirmed:G._reconciliationConfirmation?G._reconciliationConfirmation.confirmedAt:null},
-    configuration:{source:G_SOURCE,difEnabled:!!G_DIF_ENABLED,thresholdProfile:ExamSession.threshProfile,enCode:(document.getElementById('eng-code')||{value:''}).value||null,frCode:(document.getElementById('fre-code')||{value:''}).value||null,thresholds:{difficult:getThresh('difficult'),easy:getThresh('easy'),discrimination:getThresh('disc'),checkKeyDifficulty:getThresh('checkp'),checkKeyDiscrimination:getThresh('checkr'),difPValue:getThresh('dif'),gapAmber:getThresh('gapamber'),gapRed:getThresh('gapred')}},
+    configuration:{source:ExamSession.mcqSource||G_SOURCE,difEnabled:!!ExamSession.difEnabled,streamStatistics:!!(G._lastNE||G._lastNF),thresholdProfile:ExamSession.threshProfile,enCode:streamCodes.EN||null,frCode:streamCodes.FR||null,thresholds:{difficult:getThresh('difficult'),easy:getThresh('easy'),discrimination:getThresh('disc'),checkKeyDifficulty:getThresh('checkp'),checkKeyDiscrimination:getThresh('checkr'),difPValue:getThresh('dif'),gapAmber:getThresh('gapamber'),gapRed:getThresh('gapred')}},
     inputInterpretation:{reconciliation:G._reconciliationConfirmation?G._reconciliationConfirmation.snapshot:(G._reconciliation||null),missingResponses:missingResponses,scoreValidation:G._scoreValidation||null},
     decisions:{exceptions:exceptions,nearThresholdInclusions:nearThreshold,reviewQueue:reviewItems},
-    difSuppressions:(G.dif||[]).filter(function(d){return !!d.suppressionCode;}).map(function(d){return {question:d.num,code:d.suppressionCode,reason:d.suppressionReason,block1Status:d.b1Status,block3Status:d.b3Status};}),
+    difSuppressions:(hasDifResults()?G.dif:[]).filter(function(d){return !!d.suppressionCode;}).map(function(d){return {question:d.num,code:d.suppressionCode,reason:d.suppressionReason,block1Status:d.b1Status,block3Status:d.b3Status};}),
     events:(G._auditEvents||[]).slice()
   };
 }
@@ -5532,8 +5643,16 @@ function buildAnalysisRecord() {
   var examDate  = (document.getElementById('exam-date')||{value:''}).value || '';
   var coord     = (document.getElementById('coordinator-name')||{value:''}).value || '';
   var fbLoaded  = !!(FB && FB.ready);
+  var streamCounts = !!(G._lastNE || G._lastNF);
+  var streamCodes = G._lastStreamCodes || {};
+  var difResults = hasDifResults() ? G.dif : [];
+  var difByQuestion = new Map(difResults.map(function(item){return [item.num,item];}));
+  var difFlaggedCount = difResults.filter(function(item){return item.imp;}).length;
+  var difStatus = difResults.length ? 'available'
+    : !G_DIF_ENABLED || !ExamSession.difEnabled ? 'not_requested'
+    : (!G._lastNE || !G._lastNF) ? 'requires_both_streams' : 'no_eligible_items';
   var questions = (G.mcq || []).map(function(r) {
-    var dif = (G.dif || []).find(function(d){ return d.num === r.num; }) || null;
+    var dif = difByQuestion.get(r.num);
     var answerDist = {};
     if (r.distCounts) Object.keys(r.distCounts).forEach(function(k){ answerDist[k.toUpperCase()] = r.distCounts[k]; });
     answerDist.noResponse = r.noResp || 0;
@@ -5594,10 +5713,10 @@ function buildAnalysisRecord() {
       tool:'AQP \u2014 Assessment Quality Platform', institution:'Undergraduate Medical Education',
       version:APP_VERSION, build:APP_BUILD, exportedAt:new Date().toISOString(),
       examTitle:examTitle, examDate:examDate, coordinator:coord,
-      source:G_SOURCE==='scantron'?'Scantron':'QuestionMark'
+      source:(ExamSession.mcqSource||G_SOURCE)==='scantron'?'Scantron':'QuestionMark'
     },
     summary: {
-      totalStudents:G._lastN, enStudents:G._lastNE||null, frStudents:G._lastNF||null,
+      totalStudents:G._lastN, enStudents:streamCounts?G._lastNE:null, frStudents:streamCounts?G._lastNF:null,
       totalQuestions:G.nQ, effectiveQuestions:G.nQ-deleted-credited,
       examAvgPct:G._lastAvg!=null?parseFloat(G._lastAvg.toFixed(2)):null,
       enAvgPct:G._lastEAvg!=null?parseFloat(G._lastEAvg.toFixed(2)):null,
@@ -5605,7 +5724,7 @@ function buildAnalysisRecord() {
       cronbachAlpha:G._lastAlpha!=null?parseFloat(G._lastAlpha.toFixed(4)):null,
       flaggedCount:questions.filter(function(q){return q.flag&&q.disposition==='include';}).length,
       easyCount:questions.filter(function(q){return q.flag==='Too easy';}).length,
-      difFlaggedCount:(G.dif||[]).filter(function(d){return d.imp;}).length,
+      difFlaggedCount:difFlaggedCount,
       creditedCount:credited, deletedCount:deleted
     },
     thresholds: {
@@ -5613,11 +5732,18 @@ function buildAnalysisRecord() {
       checkKeyP:getThresh('checkp'), checkKeyR:getThresh('checkr'), difPValue:getThresh('dif'),
       gapAmber:getThresh('gapamber'), gapRed:getThresh('gapred')
     },
+    scoreDistribution: {
+      bands:['0–9%','10–19%','20–29%','30–39%','40–49%','50–59%','60–69%','70–79%','80–89%','90–100%'],
+      overall:scoreDistributionBins(G._distOverall||[]),
+      english:streamCounts?scoreDistributionBins(G._distE||[]):null,
+      french:streamCounts?scoreDistributionBins(G._distF||[]):null
+    },
     dif: {
-      enabled:!!(G_DIF_ENABLED&&G._hasStream),
-      enCode:(document.getElementById('eng-code')||{value:''}).value||null,
-      frCode:(document.getElementById('fre-code')||{value:''}).value||null,
-      flaggedCount:(G.dif||[]).filter(function(d){return d.imp;}).length
+      enabled:!!difResults.length,
+      status:difStatus,
+      enCode:streamCodes.EN||null,
+      frCode:streamCodes.FR||null,
+      flaggedCount:difFlaggedCount
     },
     questions:questions,
     feedback:feedback,
@@ -5645,7 +5771,7 @@ function exportSessionRecord() {
   var flaggedCount    = record.summary.flaggedCount;
   var difFlaggedCount = record.summary.difFlaggedCount;
   var s1H = ['Export Version','Tool Version','Exported At','Source','Exam Title','Exam Date','Total Students','EN Students','FR Students','Total Questions','Effective Questions','Exam Avg %','EN Avg %','FR Avg %','Cronbach Alpha','Flagged Count','DIF Flagged Count','Credited Count','Deleted Count'];
-  var s1R = [record.schemaVersion,record.meta.version,ts,source,examTitle,examDate,record.summary.totalStudents,record.summary.enStudents||'',record.summary.frStudents||'',record.summary.totalQuestions,record.summary.effectiveQuestions,record.summary.examAvgPct,record.summary.enAvgPct||'',record.summary.frAvgPct||'',record.summary.cronbachAlpha!=null?record.summary.cronbachAlpha.toFixed(2):'',flaggedCount,difFlaggedCount,creditedCount,deletedCount];
+  var s1R = [record.schemaVersion,record.meta.version,ts,source,examTitle,examDate,record.summary.totalStudents,record.summary.enStudents??'',record.summary.frStudents??'',record.summary.totalQuestions,record.summary.effectiveQuestions,record.summary.examAvgPct,record.summary.enAvgPct||'',record.summary.frAvgPct||'',record.summary.cronbachAlpha!=null?record.summary.cronbachAlpha.toFixed(2):'',flaggedCount,difFlaggedCount,creditedCount,deletedCount];
   var hasFbData = record.feedback !== null;
   var s2H = ['Q #','Elentra ID','Elentra Version','Key','Alt Keys','Difficulty (p)','Discrimination (rpbis)','Flag','Disposition','Reason','EN % Correct','FR % Correct','EN-FR Gap %','DIF Flagged','DIF p-value','DIF Status','DIF Suppression Reason','Comments'].concat(hasFbData ? ['Feedback Comments'] : []);
   var s2R = record.questions.map(function(q) {
@@ -5681,9 +5807,18 @@ function exportSessionRecord() {
     '# Credited questions keep student points but are excluded from flagging and DIF.',
     cr(s2H)];
   s2R.forEach(function(r){lines.push(cr(r));});
+  var distribution = record.scoreDistribution;
+  var hasGroups = distribution.english !== null;
+  lines.push('','SCORE DISTRIBUTION',cr(['Score band','All students'].concat(hasGroups?['English','French']:[])));
+  distribution.bands.forEach(function(band,index) {
+    var counts = [band,distribution.overall[index]];
+    if (hasGroups) counts.push(distribution.english[index],distribution.french[index]);
+    lines.push(cr(counts));
+  });
   lines.push('','ANALYSIS THRESHOLDS',cr(s3H),cr(s3R));
   var audit=record.audit;
   lines.push('','AUDIT METADATA',cr(['Field','Value']),cr(['Application Build',APP_BUILD]),cr(['Session Schema',SESSION_BACKUP_SCHEMA_VERSION]),cr(['Demonstration Session',audit.demonstration?'Yes':'No']),cr(['Session Created',audit.analysisTimestamps.sessionCreated||'']),cr(['Last MCQ Run',audit.analysisTimestamps.lastMcqRun||'']),cr(['Last Feedback Run',audit.analysisTimestamps.lastFeedbackRun||'']),cr(['Reconciliation Confirmed',audit.analysisTimestamps.reconciliationConfirmed||'']),cr(['Missing Responses',audit.inputInterpretation.missingResponses]),cr(['Score Values Compared',audit.inputInterpretation.scoreValidation?audit.inputInterpretation.scoreValidation.compared:'']),cr(['Score Differences',audit.inputInterpretation.scoreValidation?audit.inputInterpretation.scoreValidation.mismatches:'']));
+  lines.push(cr(['DIF availability',record.dif.status]));
   var srcKeys=Object.keys(audit.sourceFiles||{});
   if(srcKeys.length){
     lines.push('','SOURCE FILES',cr(['Role','Filename','Size Bytes','Last Modified','SHA-256','Hash Status']));
@@ -5736,36 +5871,13 @@ function escHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
 // Shared brand mark — faded icon + tool name, used top-right of every report
 
 
-function renderScantronPreview(students, keyLetters, nQ, badRows) {
+function renderScantronPreview(students, keyLetters, nQ) {
   var el = document.getElementById('scantron-preview');
   if (!el) return;
 
-  // Store data for re-validate
-  el._scStudents   = students;
-  el._scKeyLetters = keyLetters;
-  el._scNQ         = nQ;
-  el._scBadRows    = badRows;
-
-  var enCode = ((document.getElementById('scantron-en-code')||{value:''}).value||'').trim().toUpperCase();
-  var frCode = ((document.getElementById('scantron-fr-code')||{value:''}).value||'').trim().toUpperCase();
-
-  var nEN = 0, nFR = 0, nUnmatched = 0;
-  students.forEach(function(s) {
-    var cc = (s.courseCode||'').toUpperCase();
-    if (cc === enCode) nEN++;
-    else if (cc === frCode) nFR++;
-    else nUnmatched++;
-  });
-
-  // Distinct unmatched codes with counts
-  var unmatchedMap = {};
-  students.forEach(function(s) {
-    var cc = (s.courseCode||'').toUpperCase();
-    if (cc !== enCode && cc !== frCode) {
-      unmatchedMap[s.courseCode||'(blank)'] = (unmatchedMap[s.courseCode||'(blank)'] || 0) + 1;
-    }
-  });
-  var unmatchedCodes = Object.keys(unmatchedMap).sort();
+  var codes = streamConfiguration('scantron');
+  var mapping = streamValidation('scantron');
+  var showStreams = streamAnalysisRequested();
 
   // Key pills
   var keyPillsHtml = keyLetters.slice(0, 10).map(function(k, i) {
@@ -5785,15 +5897,15 @@ function renderScantronPreview(students, keyLetters, nQ, badRows) {
 
   // Student row builder
   function buildScantronStudentRow(s, idx, compact) {
-    var cc = (s.courseCode||'').toUpperCase();
-    var isEN = cc === enCode, isFR = cc === frCode;
+    var group = mapping.duplicateCodes ? '' : studentStreamGroup(s, codes, 'scantron');
+    var isEN = group === 'EN', isFR = group === 'FR';
     var isUnmatched = !isEN && !isFR;
     var streamBadge = isEN
       ? '<span style="display:inline-block;font-size:10px;font-weight:600;color:#0c447c;background:#e6f1fb;border-radius:4px;padding:1px 7px">EN</span>'
       : isFR
         ? '<span style="display:inline-block;font-size:10px;font-weight:600;color:#3b6d11;background:#eaf3de;border-radius:4px;padding:1px 7px">FR</span>'
         : '<span style="display:inline-block;font-size:10px;font-weight:600;color:#856404;background:#fff3cd;border-radius:4px;padding:1px 7px">? unmatched</span>';
-    var rowBg = isUnmatched ? 'background:#fffbf0' : '';
+    var rowBg = showStreams && isUnmatched ? 'background:#fffbf0' : '';
     var p = compact ? '5px 12px' : '7px 12px';
     function answerSpans(answers){return answers.map(function(a,qIndex){return '<span data-upload-question="'+(qIndex+1)+'" title="Question '+(qIndex+1)+'" style="display:inline-block;min-width:18px;text-align:center;border-radius:3px">'+(a?a.toUpperCase():'—')+'</span>';}).join(' ');}
     var ansShort = s.outcomes ? answerSpans(s.outcomes.slice(0,5)) : '—';
@@ -5803,8 +5915,8 @@ function renderScantronPreview(students, keyLetters, nQ, badRows) {
       '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);color:var(--c-muted);font-size:12px">'+(idx+2)+'</td>' +
       '<td data-upload-field="studentId" style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-size:12px">'+(s.id||'—')+'</td>' +
       '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-size:12px">'+(s.name||'—')+'</td>' +
-      '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-family:monospace;font-size:12px">'+(s.courseCode||'—')+'</td>' +
-      '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-size:12px">'+streamBadge+'</td>' +
+      '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-family:monospace;font-size:12px">'+escHtml(s.courseCode||'—')+'</td>' +
+      (showStreams ? '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-size:12px">'+streamBadge+'</td>' : '') +
       '<td style="padding:'+p+';border-bottom:0.5px solid var(--c-border);font-family:monospace;font-size:12px">'+ansCell+'</td></tr>';
   }
 
@@ -5812,36 +5924,7 @@ function renderScantronPreview(students, keyLetters, nQ, badRows) {
   var studentRowsHtml    = students.slice(0, PREVIEW_N).map(function(s,i){ return buildScantronStudentRow(s,i,false); }).join('');
   var allStudentRowsHtml = students.map(function(s,i){ return buildScantronStudentRow(s,i,true); }).join('');
 
-  // Unmatched codes summary table
-  var unmatchedSummary = '';
-  if (unmatchedCodes.length > 0) {
-    unmatchedSummary =
-      '<div style="padding:10px 14px;background:#fffbf0;border-top:0.5px solid #f0e0a0">' +
-        '<div style="font-size:11px;font-weight:600;color:#856404;margin-bottom:6px">' +
-          '⚠ '+nUnmatched+' student'+(nUnmatched!==1?'s':'')+' had unrecognised course codes — breakdown below.' +
-          ' These students will be prompted for stream assignment when you run the analysis.' +
-        '</div>' +
-        '<table style="width:auto;border-collapse:collapse;font-size:11px">' +
-          '<thead><tr>' +
-            '<th style="text-align:left;padding:4px 12px 4px 0;color:var(--c-muted);font-weight:500;border-bottom:0.5px solid #e8d8a0">Code found in file</th>' +
-            '<th style="text-align:right;padding:4px 12px;color:var(--c-muted);font-weight:500;border-bottom:0.5px solid #e8d8a0">Students</th>' +
-            '<th style="text-align:left;padding:4px 12px;color:var(--c-muted);font-weight:500;border-bottom:0.5px solid #e8d8a0">Status</th>' +
-          '</tr></thead><tbody>' +
-          unmatchedCodes.map(function(code) {
-            return '<tr>' +
-              '<td style="padding:4px 12px 4px 0;font-family:monospace;color:var(--c-primary)">'+escHtml(code)+'</td>' +
-              '<td style="padding:4px 12px;text-align:right;color:var(--c-primary)">'+unmatchedMap[code]+'</td>' +
-              '<td style="padding:4px 12px"><span style="font-size:10px;font-weight:600;color:#856404;background:#fff3cd;border-radius:4px;padding:1px 7px">No match</span></td>' +
-            '</tr>';
-          }).join('') +
-        '</tbody></table>' +
-        '<div style="font-size:11px;color:#a07020;margin-top:6px">To fix globally: update the EN/FR course code fields in the Data Source &amp; DIF section and click <strong>Re-validate</strong> below. For a permanent fix, correct the course codes in the source Scantron file and re-upload.</div>' +
-      '</div>';
-  }
-
-  var filename = '';
-  var inp = document.getElementById('fi-main');
-  if (inp && inp.files && inp.files[0]) filename = inp.files[0].name;
+  var filename = G._sourceFiles.results?.name || '';
 
   var scantronSnapshot=analysisReconciliationSnapshot('scantron');
   var scantronDetails=scantronEnsureUploadValidation().details||[];
@@ -5851,9 +5934,22 @@ function renderScantronPreview(students, keyLetters, nQ, badRows) {
     scantronWarningDetails.push({message:scantronSnapshot.missingResponses+' blank response'+(scantronSnapshot.missingResponses===1?' was':'s were')+' found. Blank responses are treated as unanswered and receive no point; review the locations before continuing.',locations:G._missingResponseLocations||[]});
   }
   var scantronFindingsHtml=renderUploadFindingGroup('scantron','Problems that prevent analysis','blocker',scantronBlockerDetails)+renderUploadFindingGroup('scantron','Items to review before continuing','warning',scantronWarningDetails);
+  var trailingResponses = scantronEnsureUploadValidation().trailingResponses;
+  var lengthConfirmation = '';
+  if (trailingResponses) {
+    var finding = {message:'Responses extend beyond the '+nQ+' questions defined by the MASTER key. If the key is incomplete, correct it and upload the file again.',locations:trailingResponses.locations};
+    lengthConfirmation = renderUploadFindingGroup('scantron','Responses beyond the MASTER answer key','warning',[finding]) +
+      '<label style="display:flex;align-items:flex-start;gap:8px;padding:10px 14px;border-bottom:1px solid var(--c-border);color:var(--c-primary);font-size:12px">' +
+        '<input type="checkbox" id="sc-acknowledge-length" onchange="setScantronLengthAcknowledged(this)"'+
+          (trailingResponses.acknowledged?' checked':'')+(scantronBlockerDetails.length?' disabled':'')+'>' +
+        '<span>I confirm that the exam has '+nQ+' questions and that additional responses should be excluded from analysis.' +
+          (scantronBlockerDetails.length?'<br>Correct the blocking errors above before confirming the exam length.':'')+
+        '</span></label>';
+  }
+  var cannotConfirm = !!scantronValidationMessage() || !scantronSnapshot.keyMatched || !!mapping.message;
 
   var thHtml = '<thead><tr style="background:var(--c-surface)">' +
-    ['Row','Student ID','Name','Course code','Stream','Q1–Q5 answers'].map(function(h,i,arr){
+    ['Row','Student ID','Name','Course code'].concat(showStreams?['Stream']:[],['Q1–Q5 answers']).map(function(h,i,arr){
       var cls = (i===arr.length-1) ? ' class="sc-ans-header"' : '';
       return '<th'+cls+' style="padding:7px 12px;text-align:left;font-size:11px;font-weight:500;color:var(--c-muted);border-bottom:0.5px solid var(--c-border)">'+h+'</th>';
     }).join('') + '</tr></thead>';
@@ -5873,13 +5969,13 @@ function renderScantronPreview(students, keyLetters, nQ, badRows) {
       '<strong style="font-size:9px;text-transform:uppercase;letter-spacing:.45px;margin-right:7px">Information</strong> This preview reflects the raw file only — Question Exceptions and alternate keys have not been applied yet.' +
     '</div>' +
     renderAnalysisReconciliation('scantron') +
-    scantronFindingsHtml+
+    scantronFindingsHtml+lengthConfirmation+
     // KPI row
-    '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-bottom:0.5px solid var(--c-border)">' +
+    '<div style="display:grid;grid-template-columns:repeat('+(showStreams?4:2)+',1fr);gap:0;border-bottom:0.5px solid var(--c-border)">' +
       _previewKPI('Students', students.length, 'rows detected') +
       _previewKPI('Questions', nQ, 'from MASTER row') +
-      _previewKPI('EN stream', nEN, enCode || '—', 'var(--s-easy)') +
-      _previewKPI('FR stream', nFR, frCode || '—', '#3b6d11') +
+      (showStreams ? _previewKPI('EN stream', mapping.EN.length, escHtml(codes.EN||'—'), 'var(--s-easy)') : '') +
+      (showStreams ? _previewKPI('FR stream', mapping.FR.length, escHtml(codes.FR||'—'), '#3b6d11') : '') +
     '</div>' +
     // Key section
     '<div style="border-bottom:0.5px solid var(--c-border)">' +
@@ -5893,7 +5989,7 @@ function renderScantronPreview(students, keyLetters, nQ, badRows) {
     // Student rows section
     '<div>' +
       '<div style="background:var(--c-surface);padding:9px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:0.5px solid var(--c-border)">' +
-        '<div style="font-size:11px;font-weight:600;color:var(--c-secondary)">Student rows — first '+Math.min(PREVIEW_N, students.length)+' of '+students.length+' &nbsp;<span style="font-weight:400;font-style:italic;color:var(--c-muted)">Sample only — all '+students.length+' students are loaded and ready</span></div>' +
+        '<div style="font-size:11px;font-weight:600;color:var(--c-secondary)">Student rows — first '+Math.min(PREVIEW_N, students.length)+' of '+students.length+' &nbsp;<span style="font-weight:400;font-style:italic;color:var(--c-muted)">Sample only — all '+students.length+' student rows are loaded</span></div>' +
         '<div style="display:flex;align-items:center;gap:14px">' +
           (nQ > 5 ? '<button id="sc-answers-toggle" onclick="scToggle(&quot;answers&quot;)" style="font-size:11px;color:var(--s-easy);background:none;border:none;cursor:pointer;text-decoration:underline;white-space:nowrap">Show all answers</button>' : '') +
           (students.length > PREVIEW_N ? '<button id="sc-students-toggle" onclick="scToggle(&quot;students&quot;)" style="font-size:11px;color:var(--s-easy);background:none;border:none;cursor:pointer;text-decoration:underline;white-space:nowrap">Show all '+students.length+'</button>' : '') +
@@ -5903,7 +5999,6 @@ function renderScantronPreview(students, keyLetters, nQ, badRows) {
         '<table id="sc-students-preview" style="width:100%;border-collapse:collapse">'+thHtml+'<tbody>'+studentRowsHtml+'</tbody></table>' +
         '<table id="sc-students-all" style="width:100%;border-collapse:collapse;display:none">'+thHtml+'<tbody>'+allStudentRowsHtml+'</tbody></table>' +
       '</div>' +
-      unmatchedSummary +
     '</div>' +
     // Action row
     '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--c-surface);border-top:0.5px solid var(--c-border)">' +
@@ -5912,8 +6007,8 @@ function renderScantronPreview(students, keyLetters, nQ, badRows) {
         '<button onclick="revalidateScantron()" ' +
           'style="font-size:12px;font-weight:500;padding:5px 14px;border-radius:6px;border:0.5px solid var(--c-border);background:#fff;color:var(--c-secondary);cursor:pointer">Re-validate</button>' +
         '<button id="sc-return-upload" onclick="returnToUploadFiles(\'scantron\')" style="font-size:12px;font-weight:500;padding:5px 14px;border-radius:6px;border:0.5px solid var(--c-border);background:#fff;color:var(--c-secondary);cursor:pointer">Return to upload</button>' +
-        '<button id="sc-confirm-data" onclick="confirmParsePreview(\'scantron\')" '+(scantronUploadBlockers().length?'disabled aria-disabled="true"':'')+' ' +
-          'style="font-size:12px;font-weight:700;padding:6px 16px;border-radius:6px;border:none;background:var(--s-ok);color:#fff;cursor:'+(scantronUploadBlockers().length?'not-allowed':'pointer')+';opacity:'+(scantronUploadBlockers().length?'.4':'1')+'">✓ Confirm and continue</button>' +
+        '<button id="sc-confirm-data" onclick="confirmParsePreview(\'scantron\')" '+(cannotConfirm?'disabled aria-disabled="true"':'')+' ' +
+          'style="font-size:12px;font-weight:700;padding:6px 16px;border-radius:6px;border:none;background:var(--s-ok);color:#fff;cursor:'+(cannotConfirm?'not-allowed':'pointer')+';opacity:'+(cannotConfirm?'.4':'1')+'">✓ Confirm and continue</button>' +
       '</div>' +
     '</div>' +
     '</div>';
@@ -5926,19 +6021,23 @@ function renderScantronPreview(students, keyLetters, nQ, badRows) {
 
 // ── Parse preview confirmation helpers ───────────────────────────────────────
 function confirmParsePreview(source) {
+  if (source !== G_SOURCE) return false;
+  var scantronProblem = source==='scantron' ? scantronValidationMessage() : '';
+  var mappingProblem = streamValidation(source).message;
   var sourceBlocked = source==='qm'
     ? (qmUploadBlockers().length||!analysisReconciliationSnapshot('qm').keyMatched)
     : source==='scantron'
-      ? (scantronUploadBlockers().length||!analysisReconciliationSnapshot('scantron').keyMatched)
+      ? (scantronProblem||!analysisReconciliationSnapshot('scantron').keyMatched)
       : false;
-  if (sourceBlocked) {
+  if (sourceBlocked || mappingProblem) {
     G_MCQ_CONFIRMED=false;
     if (source==='qm') updateQMPreview(); else revalidateScantron();
     checkRunReady();
-    srAnnounce('Data cannot be confirmed until the upload errors are corrected.');
+    srAnnounce(scantronProblem || mappingProblem || 'Data cannot be confirmed until the upload errors are corrected.');
     return false;
   }
   G_MCQ_CONFIRMED = true;
+  G._streamValidationPending = false;
   var confirmedSnapshot=analysisReconciliationSnapshot(source);
   G._reconciliationConfirmation={
     confirmedAt:new Date().toISOString(),
@@ -5951,15 +6050,14 @@ function confirmParsePreview(source) {
     var nQ = G.nQ || 0;
     var nS = (G.students ? G.students.length : 0) || G._lastN || 0;
     var srcLabel = G_SOURCE === 'scantron' ? 'Scantron' : 'QM';
-    var difPart = G_DIF_ENABLED ? ' \u00B7 DIF on' : '';
-    var enCode = (document.getElementById('eng-code')||{}).value || '';
-    var frCode = (document.getElementById('fre-code')||{}).value || '';
-    var langPart = (G_DIF_ENABLED && enCode && frCode) ? ' (' + enCode + '/' + frCode + ')' : '';
+    var difPart = G_DIF_ENABLED ? ' · DIF on' : (G_STREAM_STATS_ENABLED ? ' · Stream statistics' : '');
+    var langPart = streamAnalysisRequested() ? ' · '+confirmedSnapshot.nEN+' EN / '+confirmedSnapshot.nFR+' FR' : '';
     var allDefault = Object.keys(THRESH_DEFAULTS).every(function(k){
       return Math.abs(getThresh(k) - THRESH_DEFAULTS[k]) < 0.0001;
     });
     var threshPart = allDefault ? ' \u00B7 UGME Standard' : ' \u00B7 Custom thresholds';
     var summaryText = srcLabel + ' \u00B7 ' + nQ + ' questions \u00B7 ' + nS + ' students' + difPart + langPart + threshPart;
+    if (confirmedSnapshot.scantronExamLength?.acknowledged) summaryText += ' \u00B7 Additional responses excluded';
     var instructionLine = (G_ANALYSIS_TYPE === 'both')
       ? '<div style="font-size:11px;color:var(--c-muted);margin-top:3px">\u2193 Upload your feedback file below to continue.</div>'
       : '';
@@ -5996,9 +6094,8 @@ function reopenParsePreview(source) {
 }
 
 function revalidateScantron() {
-  var el = document.getElementById('scantron-preview');
-  if (!el || !el._scStudents) return;
-  renderScantronPreview(el._scStudents, el._scKeyLetters, el._scNQ, el._scBadRows);
+  if (G_SOURCE !== 'scantron' || (!scantronEnsureUploadValidation().rawUpload && !G._streamValidationPending) || !G.students.length) return;
+  renderScantronPreview(G.students, G.key.map(function(letter){return letter.toUpperCase();}), G.nQ);
 }
 
 
@@ -6056,7 +6153,16 @@ function handleDrop(event, inputId, parseFn) {
     dt.items.add(file);
     document.getElementById(inputId).files = dt.files;
   } catch(e) {}
+  if (!isKey && G_SOURCE === 'scantron') { uploadScantronFile(file); return; }
+  var validation = qmEnsureUploadValidation();
+  if (!isKey && G._lastN) {
+    G._streamValidationPending = true;
+    G_MCQ_CONFIRMED = false;
+    G._reconciliationConfirmation = null;
+    checkRunReady();
+  }
   readFile(file, function(err, rows, text, isCsv) {
+    if (G_SOURCE !== 'qm' || G._uploadValidation !== validation) return;
     if (err) { showFeedback(isKey ? 'feedback-key' : 'feedback-main', 'err', [err]); return; }
     parseFn(text, rows, isCsv);
   }, isKey);
@@ -6067,7 +6173,21 @@ function handleDrop(event, inputId, parseFn) {
 // ── Pre-exception stats — second pass with no exclusions or alt keys ──────────
 // Called once at end of every analysis run. Stores G._initial for the
 // Initial and Δ Impact views in the exception toggle.
-function computeInitialStats() {
+function legacyStreamGroups(students) {
+  var source = G_SOURCE;
+  var scantron = source === 'scantron';
+  var en = document.getElementById(scantron ? 'scantron-en-code' : 'eng-code').value.trim().toUpperCase();
+  var fr = document.getElementById(scantron ? 'scantron-fr-code' : 'fre-code').value.trim().toUpperCase();
+  var groups = {EN:[],FR:[],legacyDIF:!scantron && students.some(function(student){return student.stream;})};
+  students.forEach(function(student) {
+    var value = uploadedStreamCode(student,source).toUpperCase();
+    if (value && value===en) groups.EN.push(student);
+    else if (value && value===fr) groups.FR.push(student);
+  });
+  return groups;
+}
+
+function computeInitialStats(groups) {
   if (!G.students || !G.students.length || !G.key || !G.key.length || !G.nQ) return;
   var students = G.students, key = G.key, nQ = G.nQ, n = students.length;
   var isScantron = G_SOURCE === 'scantron';
@@ -6121,18 +6241,15 @@ function computeInitialStats() {
     initMcq.push({ p: p, pct: Math.round(p * 100), rpbis: rpbis, flag: flag0 });
   }
 
-  // Build initial score distributions by stream (mirrors G._distE / G._distF)
-  var engEl = G_SOURCE === 'scantron' ? document.getElementById('scantron-en-code') : document.getElementById('eng-code');
-  var freEl = G_SOURCE === 'scantron' ? document.getElementById('scantron-fr-code') : document.getElementById('fre-code');
-  var engUp = (engEl ? engEl.value.trim() : '').toUpperCase();
-  var freUp = (freEl ? freEl.value.trim() : '').toUpperCase();
+  // Build initial score distributions using the same groups as the current run.
+  var english = new Set(groups.EN), french = new Set(groups.FR);
+  var overallOnly = !english.size && !french.size;
   var distE0 = [], distF0 = [];
   for (var j = 0; j < n; j++) {
     var pct0 = Math.round(tots0[j] / nQ * 100);
-    var sv = (students[j].stream || '').toUpperCase();
-    if (engUp && sv === engUp) distE0.push(pct0);
-    else if (freUp && sv === freUp) distF0.push(pct0);
-    else if (!G._hasStream) distE0.push(pct0);
+    if (overallOnly || english.has(students[j])) distE0.push(pct0);
+    else if (french.has(students[j])) distF0.push(pct0);
+    else if (G._legacyStreamMode && !G._hasStream) distE0.push(pct0);
   }
 
   G._initial = { alpha: alpha0, avg: avg0, nQ: nQ, nFlagged: nFl0, nEasy: nEz0, mcq: initMcq, distE: distE0, distF: distF0 };
@@ -6143,13 +6260,25 @@ function runAnalysis() {
 }
 function _runAnalysis() {
   var students=G.students, key=G.key, nQ=G.nQ, i, j;
+  if (G_SOURCE==='scantron') {
+    var scantronProblem = scantronValidationMessage();
+    if (scantronProblem || (scantronEnsureUploadValidation().rawUpload && !G_MCQ_CONFIRMED)) {
+      alert((scantronProblem || 'Confirm the Scantron data')+'. Review Upload validation before running analysis.');
+      return;
+    }
+  }
   if (!students||!students.length||!key.length) { alert('Analysis cannot run yet.\n\nWhat happened: One or more required files are not loaded.\nWhat to do: Upload both the results file and the answer key, then try again.'); return; }
   if (G_SOURCE==='qm' && qmUploadBlockers().length) {
     alert('Analysis cannot run because the uploaded files failed validation.\n\nCorrect the issues shown in Upload validation, re-upload the affected file, and confirm the data again.');
     return;
   }
-  if (G_SOURCE==='scantron' && scantronUploadBlockers().length) {
-    alert('Analysis cannot run because the Scantron file failed validation.\n\nCorrect the issues shown in Upload validation, re-upload the file, and confirm the data again.');
+  var mapping = G._legacyStreamMode ? legacyStreamGroups(students) : streamValidation(G_SOURCE);
+  if (mapping.message) {
+    alert(mapping.message+' Review Upload validation before running analysis.');
+    return;
+  }
+  if (G._streamValidationPending) {
+    alert('Confirm the uploaded data after reviewing the language stream settings.');
     return;
   }
   if (G_SOURCE==='qm' && key.length!==nQ) {
@@ -6305,89 +6434,20 @@ function _runAnalysis() {
   for (i=0; i<n; i++) { totalCorrect += students[i].kt; }
   var examAvg = nQEffective > 0 ? (totalCorrect/n/nQEffective*100) : 0;
 
-  var eng, fre, engUpper, freUpper;
-  if (G_SOURCE === 'scantron') {
-    eng = ((document.getElementById('scantron-en-code')||{value:''}).value||'').trim();
-    fre = ((document.getElementById('scantron-fr-code')||{value:''}).value||'').trim();
-    engUpper = eng.toUpperCase();
-    freUpper = fre.toUpperCase();
-    var unmatched = [];
-    if (G._correctionsApplied) {
-      // Streams already patched by user — skip re-assignment, just find remaining unmatched
-      for (i=0; i<n; i++) {
-        if (!students[i].stream) unmatched.push({row:i+2, studentIdx:i, id:students[i].id, name:students[i].name, courseCode:students[i].courseCode});
-      }
-      G._correctionsApplied = false; // reset flag
-    } else {
-      // Normal stream assignment from course codes
-      for (i=0; i<n; i++) {
-        var cc = students[i].courseCode.toUpperCase();
-        if (eng && cc === engUpper)      students[i].stream = eng;
-        else if (fre && cc === freUpper) students[i].stream = fre;
-        else { students[i].stream = ''; if (eng || fre) unmatched.push({row:i+2, studentIdx:i, id:students[i].id, name:students[i].name, courseCode:students[i].courseCode}); }
-      }
-    }
-    // Hard block if DIF on and unmatched students — show correction modal
-    if (G_DIF_ENABLED && unmatched.length > 0) {
-      var modal = document.getElementById('unmatched-modal');
-      document.getElementById('unmatched-count').textContent =
-        unmatched.length + ' student' + (unmatched.length > 1 ? 's' : '');
-
-      // Build dropdown options from current stream fields
-      var isScantron = G_SOURCE === 'scantron';
-      var opt1 = isScantron
-        ? (document.getElementById('scantron-en-code')||{value:''}).value.trim()
-        : (document.getElementById('eng-code')||{value:''}).value.trim();
-      var opt2 = isScantron
-        ? (document.getElementById('scantron-fr-code')||{value:''}).value.trim()
-        : (document.getElementById('fre-code')||{value:''}).value.trim();
-      var lbl1 = isScantron ? 'EN — ' + opt1 : 'EN — ' + opt1;
-      var lbl2 = isScantron ? 'FR — ' + opt2 : 'FR — ' + opt2;
-
-      var rowsEl = document.getElementById('unmatched-rows');
-      rowsEl.innerHTML = unmatched.map(function(u, idx) {
-        return '<div style="display:grid;grid-template-columns:50px 1fr 1fr 1fr 120px;padding:8px 14px;border-bottom:1px solid var(--c-border);background:' + (idx%2===0?'#fff':'var(--c-surface)') + ';align-items:center">' +
-          '<div style="font-size:12px;color:var(--c-muted);font-family:monospace">' + u.row + '</div>' +
-          '<div style="font-size:12px;color:var(--c-primary);font-family:monospace">' + (u.id||'—') + '</div>' +
-          '<div style="font-size:12px;color:var(--c-primary)">' + (u.name||'—') + '</div>' +
-          '<div style="font-size:12px;color:var(--c-accent);font-weight:700">' + (u.courseCode||'—') + '</div>' +
-          '<select data-row="' + u.row + '" data-idx="' + u.studentIdx + '" style="font-size:11.5px;padding:3px 6px;border:1px solid rgba(0,0,0,.2);border-radius:5px;background:#fff;font-family:var(--font);color:var(--c-primary);width:110px">' +
-            '<option value="">— pick —</option>' +
-            '<option value="' + opt1 + '">' + lbl1 + '</option>' +
-            '<option value="' + opt2 + '">' + lbl2 + '</option>' +
-          '</select>' +
-        '</div>';
-      }).join('');
-
-      // Store unmatched list for apply function
-      G._pendingUnmatched = unmatched;
-      G._unmatchedOpts = { opt1: opt1, opt2: opt2 };
-      openUnmatchedModal();
-      return;
-    }
-    G._hasStream = G_DIF_ENABLED && unmatched.length === 0 && !!(eng && fre);
-  } else {
-    eng = document.getElementById('eng-code').value.trim().toUpperCase();
-    fre = document.getElementById('fre-code').value.trim().toUpperCase();
-    engUpper = eng;
-    freUpper = fre;
-  }
-  var eS=[], fS=[];
-  for (i=0; i<n; i++) {
-    var sv = (students[i].stream||'').toUpperCase();
-    if (sv && sv === engUpper)      eS.push(students[i]);
-    else if (sv && sv === freUpper) fS.push(students[i]);
-  }
+  var eS=mapping.EN, fS=mapping.FR;
+  G._hasStream = !!(G_DIF_ENABLED && eS.length && fS.length);
   // Store score distributions for chart
-  // If no stream split, put all students in _distE so the chart still renders
+  G._newDistView = 'B';
+  G._distOverall = students.map(function(s){return Math.round(s.kt/nQEffective*100);});
+  G._lastStreamCodes = eS.length || fS.length ? streamConfiguration(G_SOURCE) : null;
   if (eS.length === 0 && fS.length === 0) {
-    G._distE = students.map(function(s){return Math.round(s.kt/nQEffective*100);});
+    G._distE = G._distOverall;
     G._distF = [];
   } else {
     G._distE = eS.map(function(s){return Math.round(s.kt/nQEffective*100);});
     G._distF = fS.map(function(s){return Math.round(s.kt/nQEffective*100);});
   }
-  G.dif = G._hasStream ? doDIF(eS,fS) : [];
+  G.dif = G._hasStream || mapping.legacyDIF ? doDIF(eS,fS) : [];
   // Grey out DIF tabs if no stream
   var difTabs=['tab-dif','tab-difrep'];
   for(var _dt=0;_dt<difTabs.length;_dt++){
@@ -6396,7 +6456,7 @@ function _runAnalysis() {
       if(!G._hasStream){
         _tel.style.opacity='0.4';
         _tel.style.pointerEvents='none';
-        _tel.title='DIF analysis unavailable — Stream column not detected in results file';
+        _tel.title='DIF analysis requires English and French student groups';
       } else {
         _tel.style.opacity='1';
         _tel.style.pointerEvents='';
@@ -6405,14 +6465,14 @@ function _runAnalysis() {
     }
   }
 
+  G._lastAvg=examAvg; G._lastAlpha=alpha; G._lastN=n; G._lastNE=eS.length; G._lastNF=fS.length;
+  G._lastEAvg = eS.length ? Math.round(eS.reduce(function(a,s){return a+s.kt;},0)/eS.length/nQEffective*100) : null;
+  G._lastFAvg = fS.length ? Math.round(fS.reduce(function(a,s){return a+s.kt;},0)/fS.length/nQEffective*100) : null;
   renderNewSummary(n, examAvg, alpha, eS.length, fS.length);
   setFilter('all');
-  G._lastAvg=examAvg; G._lastAlpha=alpha; G._lastN=n; G._lastNE=eS.length; G._lastNF=fS.length;
-  G._lastEAvg = eS.length ? Math.round(eS.reduce(function(a,s){return a+s.kt;},0)/eS.length/nQEffective*100) : 0;
-  G._lastFAvg = fS.length ? Math.round(fS.reduce(function(a,s){return a+s.kt;},0)/fS.length/nQEffective*100) : 0;
   renderBanner();
   renderMCQReport(examAvg, alpha);
-  if (G_DIF_ENABLED && G._hasStream) {
+  if (hasDifResults()) {
     renderDIFTable();
     renderDIFKpiStrip();
     renderDIFReport();
@@ -6463,7 +6523,7 @@ function _runAnalysis() {
   fbRefreshQCountField();
   // Update report cards visibility
   updateReportCards();
-  computeInitialStats();  // cache pre-exception stats for the view toggle
+  computeInitialStats(mapping);  // cache pre-exception stats for the view toggle
   G_EXCL_VIEW = 'clean';  // always start on clean view after a fresh analysis
   updateExclBanner();
   saveSession(); // C1 — autosave after MCQ analysis
@@ -6652,8 +6712,8 @@ function renderNewSummary(n, avg, alpha, nE, nF) {
   var _initMode = G_EXCL_VIEW === 'init' && G._initial;
   var eScores = _initMode ? (G._initial.distE || []) : (G._distE || []);
   var fScores = _initMode ? (G._initial.distF || []) : (G._distF || []);
-  var eAvg = eScores.length ? (eScores.reduce(function(a,b){return a+b;},0)/eScores.length) : 0;
-  var fAvg = fScores.length ? (fScores.reduce(function(a,b){return a+b;},0)/fScores.length) : 0;
+  var eAvg = _initMode && nE ? eScores.reduce(function(a,b){return a+b;},0)/nE : (G._lastEAvg || 0);
+  var fAvg = _initMode && nF ? fScores.reduce(function(a,b){return a+b;},0)/nF : (G._lastFAvg || 0);
 
   // Question health counts — use initial stats when in 'init' view
   var nQ = G.nQ || 0;
@@ -6861,15 +6921,15 @@ function renderNewSummary(n, avg, alpha, nE, nF) {
           +'<div>'
             +'<div style="font-size:11px;font-weight:700;color:var(--c-muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Score distribution</div>'
             +'<div style="display:flex;gap:14px;font-size:11px;color:var(--c-muted)">'
-              +(fScores.length
-                ? (eScores.length?'<span style="display:flex;align-items:center;gap:4px"><span style="width:9px;height:9px;border-radius:2px;background:#0d7a7a;display:inline-block"></span>English (n='+nE+' · avg '+eAvg.toFixed(0)+'%)</span>':'')
-                  +'<span style="display:flex;align-items:center;gap:4px"><span style="width:9px;height:9px;border-radius:2px;background:#5c4fc7;display:inline-block"></span>French (n='+nF+' · avg '+fAvg.toFixed(0)+'%)</span>'
+              +(nE || nF
+                ? (nE?'<span style="display:flex;align-items:center;gap:4px"><span style="width:9px;height:9px;border-radius:2px;background:#0d7a7a;display:inline-block"></span>English (n='+nE+' · avg '+eAvg.toFixed(0)+'%)</span>':'')
+                  +(nF?'<span style="display:flex;align-items:center;gap:4px"><span style="width:9px;height:9px;border-radius:2px;background:#5c4fc7;display:inline-block"></span>French (n='+nF+' · avg '+fAvg.toFixed(0)+'%)</span>':'')
                 : '<span style="display:flex;align-items:center;gap:4px"><span style="width:9px;height:9px;border-radius:2px;background:#0d7a7a;display:inline-block"></span>All students (n='+n+' · avg '+avgN.toFixed(0)+'%)</span>'
               )
             +'</div>'
           +'</div>'
           // Toggle — only show when streams are split
-          +(fScores.length
+          +(nE && nF
             ? '<div id="new-dist-toggle" class="seg-ctrl">'
                 +'<button onclick="setNewDistView(\'F\')" id="ndt-F" class="seg-btn">FR</button>'
                 +'<button onclick="setNewDistView(\'B\')" id="ndt-B" class="seg-btn seg-active">Both</button>'
@@ -6895,7 +6955,8 @@ function renderNewSummary(n, avg, alpha, nE, nF) {
           +(nCredited>0?'<div style="display:flex;align-items:center;gap:8px"><div style="font-size:12px;color:var(--c-secondary);width:74px;flex-shrink:0">Credited</div><div style="flex:1;height:6px;background:var(--c-border);border-radius:3px"><div style="height:6px;border-radius:3px;background:#e8a800;width:'+bw(nCredited)+'%"></div></div><div style="font-size:12px;font-weight:700;color:#7a5500;min-width:24px;text-align:right">'+nCredited+'</div></div>':'')
           +(nDeleted>0?'<div style="display:flex;align-items:center;gap:8px"><div style="font-size:12px;color:var(--c-secondary);width:74px;flex-shrink:0">Deleted</div><div style="flex:1;height:6px;background:var(--c-border);border-radius:3px"><div style="height:6px;border-radius:3px;background:var(--c-accent);opacity:.6;width:'+bw(nDeleted)+'%"></div></div><div style="font-size:12px;font-weight:700;color:var(--c-accent);min-width:24px;text-align:right">'+nDeleted+'</div></div>':'')
         +'</div>'
-        +(G_DIF_ENABLED
+        +(G_DIF_ENABLED && !G._hasStream ? '<p style="font-size:11px;color:var(--c-secondary)">DIF requires students in both language groups.</p>' : '')
+        +(G_DIF_ENABLED && G._hasStream
           ? '<div style="border-top:1px solid var(--c-border);margin-top:12px;padding-top:10px">'
               +'<div style="font-size:11px;font-weight:700;color:var(--c-muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px">DIF Analysis · EN vs FR</div>'
               +'<div style="font-size:20px;font-weight:700;color:'+(nDIF>0?'var(--s-dif)':'var(--s-ok)')+'">'+nDIF+' <span style="font-size:12px;color:var(--c-muted);font-weight:400">item'+(nDIF!==1?'s':'')+' flagged</span></div>'
@@ -7012,28 +7073,35 @@ function refreshWhatsNextBar(activeTab) {
   }
 }
 
-function drawNewDistChart(view) {
-  var canvas = document.getElementById('new-dist-chart');
+function drawNewDistChart(view, reportCanvas) {
+  var canvas = reportCanvas || document.getElementById('new-dist-chart');
   if (!canvas) return;
-  var dpr = Math.max(window.devicePixelRatio||1, 2);
-  var W = canvas.parentElement.offsetWidth || 600;
+  var dpr = reportCanvas ? 3 : Math.max(window.devicePixelRatio||1, 2);
+  var W = reportCanvas ? 640 : (canvas.parentElement.offsetWidth || 600);
   var H = 200;
   canvas.width = W*dpr; canvas.height = H*dpr;
   canvas.style.width = W+'px'; canvas.style.height = H+'px';
   var ctx = canvas.getContext('2d');
+  if (!ctx) return;
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, W, H);
+  var palette = reportCanvas ? null : getComputedStyle(document.documentElement);
+  var textColour = palette ? palette.getPropertyValue('--c-secondary').trim() : '#485762';
+  var mutedColour = palette ? palette.getPropertyValue('--c-muted').trim() : '#64748b';
+  var gridColour = palette ? palette.getPropertyValue('--c-border').trim() : '#e8ecf0';
+  var avgColour = palette ? palette.getPropertyValue('--s-ok').trim() : '#237039';
 
-  var _useInit = G_EXCL_VIEW === 'init' && G._initial && G._initial.distE;
+  var _useInit = !reportCanvas && G_EXCL_VIEW === 'init' && G._initial && G._initial.distE;
   var eScores = _useInit ? (G._initial.distE || []) : (G._distE || []);
   var fScores = _useInit ? (G._initial.distF || []) : (G._distF || []);
   if (!eScores.length && !fScores.length) return;
 
+  if (!fScores.length) view = 'E';
+  else if (!eScores.length) view = 'F';
   var bins = 10, binW_pct = 10;
-  var eData=[], fData=[];
-  for (var i=0;i<bins;i++){eData.push(0);fData.push(0);}
-  for (var i=0;i<eScores.length;i++){var b=Math.min(bins-1,Math.floor(eScores[i]/binW_pct));eData[b]++;}
-  for (var i=0;i<fScores.length;i++){var b=Math.min(bins-1,Math.floor(fScores[i]/binW_pct));fData[b]++;}
+  var eData=scoreDistributionBins(eScores), fData=scoreDistributionBins(fScores);
+  canvas._distributionCounts = {EN:eScores.length,FR:fScores.length};
+  var overallOnly = !G._lastNE && !G._lastNF;
 
   // Data-driven: only show bins that have data, plus 1 empty padding bin each side
   var activeBins=[];
@@ -7061,13 +7129,14 @@ function drawNewDistChart(view) {
   var innerW=slotW-binGap;
   var axisY=pad.top+cH;
   canvas._nbars=[];
+  if (!reportCanvas) canvas.setAttribute('aria-label',overallOnly?'Overall score distribution':'Score distribution by language stream');
 
   // Grid lines
   for (var yi=0;yi<=4;yi++){
     var yy=pad.top+cH-(yi/4)*cH;
-    ctx.strokeStyle='#e8ecf0'; ctx.lineWidth=0.7;
+    ctx.strokeStyle=gridColour; ctx.lineWidth=0.7;
     ctx.beginPath(); ctx.moveTo(pad.left,yy); ctx.lineTo(pad.left+cW,yy); ctx.stroke();
-    if(yi>0){ctx.fillStyle='var(--c-secondary)';ctx.font='bold 10px sans-serif';ctx.textAlign='right';ctx.fillText(Math.round(yi/4*maxVal),pad.left-4,yy+3);}
+    if(yi>0){ctx.fillStyle=textColour;ctx.font='bold 10px sans-serif';ctx.textAlign='right';ctx.fillText(Math.round(yi/4*maxVal),pad.left-4,yy+3);}
   }
 
   // Bars
@@ -7086,21 +7155,21 @@ function drawNewDistChart(view) {
   }
 
   // X axis
-  ctx.strokeStyle='var(--c-muted)'; ctx.lineWidth=1;
+  ctx.strokeStyle=mutedColour; ctx.lineWidth=1;
   ctx.beginPath(); ctx.moveTo(pad.left,axisY); ctx.lineTo(pad.left+cW,axisY); ctx.stroke();
 
   for (var vi=0;vi<nVis;vi++){
     var bi=visibleBins[vi];
     var cx=pad.left+(vi+0.5)*slotW;
-    ctx.fillStyle='var(--c-secondary)'; ctx.font='bold 10px sans-serif'; ctx.textAlign='center';
-    ctx.fillText(bi*binW_pct+'\u2013'+(bi*binW_pct+binW_pct-1)+'%', cx, axisY+11);
+    ctx.fillStyle=textColour; ctx.font='bold 10px sans-serif'; ctx.textAlign='center';
+    ctx.fillText(bi*binW_pct+'\u2013'+(bi===9?100:bi*binW_pct+binW_pct-1)+'%', cx, axisY+11);
   }
 
   // Avg marker — downward arrow + stem + label, view-aware
   var avgPct, avgLabel;
   if (view === 'E') {
-    avgPct  = parseFloat(G._lastEAvg) || 0;
-    avgLabel = 'EN avg ' + avgPct.toFixed(0) + '%';
+    avgPct  = parseFloat(G._lastNE ? G._lastEAvg : G._lastAvg) || 0;
+    avgLabel = (G._lastNE ? 'EN avg ' : 'avg ') + avgPct.toFixed(0) + '%';
   } else if (view === 'F') {
     avgPct  = parseFloat(G._lastFAvg) || 0;
     avgLabel = 'FR avg ' + avgPct.toFixed(0) + '%';
@@ -7116,8 +7185,8 @@ function drawNewDistChart(view) {
   avgX = Math.max(pad.left + 8, Math.min(pad.left + cW - 8, avgX));
 
   ctx.save();
-  ctx.fillStyle   = '#1a5c28';
-  ctx.strokeStyle = '#1a5c28';
+  ctx.fillStyle   = avgColour;
+  ctx.strokeStyle = avgColour;
 
   // Arrow: downward triangle sitting ON the axis line
   var arrowW = 6, arrowH = 6;
@@ -7148,25 +7217,26 @@ function drawNewDistChart(view) {
   ctx.restore();
 
   // Tooltip
-  if(!canvas._nTipBound){
+  if(!reportCanvas && !canvas._nTipBound){
     canvas._nTipBound=true;
     canvas.addEventListener('mousemove',function(e){
       var rect=canvas.getBoundingClientRect();
-      var mx=(e.clientX-rect.left)*(W/rect.width);
-      var my=(e.clientY-rect.top)*(H/rect.height);
+      var mx=(e.clientX-rect.left)*(parseFloat(canvas.style.width)/rect.width);
+      var my=(e.clientY-rect.top)*(parseFloat(canvas.style.height)/rect.height);
       var hit=null;
       for(var b=0;b<(canvas._nbars||[]).length;b++){var bar=canvas._nbars[b];if(mx>=bar.x&&mx<=bar.x+bar.w&&my>=bar.y&&my<=bar.y+bar.h){hit=bar;break;}}
       var tt=document.getElementById('tt');
       if(hit){
-        var lo=hit.bin*binW_pct, hi=lo+binW_pct-1;
-        var total=hit.series==='EN'?eScores.length:fScores.length;
+        var lo=hit.bin*binW_pct, hi=hit.bin===9?100:lo+binW_pct-1;
+        var total=canvas._distributionCounts[hit.series];
         var pct=total>0?Math.round(hit.count/total*100):0;
-        tt.textContent=hit.series+' \u00b7 '+lo+'\u2013'+hi+'%: '+hit.count+' student'+(hit.count!==1?'s':'')+' ('+pct+'%)';
+        tt.textContent=(canvas.getAttribute('aria-label')==='Overall score distribution'?'All students':hit.series)+' \u00b7 '+lo+'\u2013'+hi+'%: '+hit.count+' student'+(hit.count!==1?'s':'')+' ('+pct+'%)';
         tt.style.display='block'; tt.style.left=(e.clientX+14)+'px'; tt.style.top=(e.clientY-28)+'px';
       } else { tt.style.display='none'; }
     });
     canvas.addEventListener('mouseleave',function(){var tt=document.getElementById('tt');if(tt)tt.style.display='none';});
   }
+  return true;
 }
 
 function toggleNewSummary() {
@@ -7182,7 +7252,6 @@ function toggleNewSummary() {
       : '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Expand');
   }
 }
-
 function setNewDistView(v) {
   G._newDistView = v;
   var ids = ['F','B','E'];
@@ -7558,10 +7627,10 @@ function buildReportOverviewHtml(o) {
         +kpiAccent('#0d7a7a',65)
         +'<div style="font-size:9px;font-weight:700;color:var(--c-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px">Students</div>'
         +'<div style="font-size:22px;font-weight:700;color:var(--c-primary);line-height:1;margin-bottom:6px">'+o.n+'</div>'
-        +'<div style="display:flex;gap:10px;font-size:10px">'
+        +(o.nE || o.nF ? '<div style="display:flex;gap:10px;font-size:10px">'
           +'<span style="display:flex;align-items:center;gap:3px"><span style="width:7px;height:7px;border-radius:2px;background:#0d7a7a;display:inline-block"></span><span style="color:var(--c-secondary)">EN '+o.nE+'</span></span>'
           +'<span style="display:flex;align-items:center;gap:3px"><span style="width:7px;height:7px;border-radius:2px;background:#5c4fc7;display:inline-block"></span><span style="color:var(--c-secondary)">FR '+o.nF+'</span></span>'
-        +'</div>'
+        +'</div>' : '')
       +'</div>'
       // Exam Avg
       +'<div style="padding:0 16px;border-right:1px solid rgba(0,0,0,.08)">'
@@ -7571,7 +7640,7 @@ function buildReportOverviewHtml(o) {
           +'<span style="font-size:22px;font-weight:700;color:'+(o.avgN>=75?'var(--s-ok)':o.avgN>=60?'var(--s-warn-text)':o.avgN>=50?'#b52020':'var(--c-accent-dark)')+'">'+o.avgN.toFixed(1)+'%</span>'
           +badge(o.avgBadge,o.avgBadgeBg,o.avgBadgeColor)
         +'</div>'
-        +(o.nE&&o.nF?'<div style="font-size:10px;color:var(--c-muted)">EN '+o.eAvg+'% \u00B7 FR '+o.fAvg+'%</div>':'')
+        +(o.nE||o.nF?'<div style="font-size:10px;color:var(--c-muted)">'+streamAverageLabel(o.nE,o.nF,o.eAvg,o.fAvg)+'</div>':'')
       +'</div>'
       // Reliability
       +'<div style="padding:0 16px;border-right:1px solid rgba(0,0,0,.08)">'
@@ -7609,6 +7678,7 @@ function buildReportOverviewHtml(o) {
         +'<div style="display:flex;gap:12px;font-size:10px;color:var(--c-muted);margin-bottom:8px">'
           +(o.nE?'<span style="display:flex;align-items:center;gap:3px"><span style="width:8px;height:8px;border-radius:2px;background:#0d7a7a;display:inline-block"></span>English (n='+o.nE+(o.nE?' \u00B7 avg '+o.eAvg+'%':'')+')</span>':'')
           +(o.nF?'<span style="display:flex;align-items:center;gap:3px"><span style="width:8px;height:8px;border-radius:2px;background:#5c4fc7;display:inline-block"></span>French (n='+o.nF+(o.nF?' \u00B7 avg '+o.fAvg+'%':'')+')</span>':'')
+          +(!o.nE&&!o.nF?'All students (n='+o.n+')':'')
         +'</div>'
         +'<div style="text-align:center"><img id="'+o.chartImgId+'" src="" style="display:none;max-width:100%;height:auto"></div>'
       +'</div>'
@@ -7836,10 +7906,8 @@ function renderMCQReport(avg, alpha) {
 
   // ── KPI overview card ─────────────────────────────────────────────────────
   var nQ=G.nQ||0, n=G.students.length;
-  var eScores=G._distE||[], fScores=G._distF||[];
-  var nE=eScores.length, nF=fScores.length;
-  var eAvg=nE?Math.round(eScores.reduce(function(a,b){return a+b;},0)/nE):0;
-  var fAvg=nF?Math.round(fScores.reduce(function(a,b){return a+b;},0)/nF):0;
+  var nE=G._lastNE, nF=G._lastNF;
+  var eAvg=G._lastEAvg, fAvg=G._lastFAvg;
   var alphaN=parseFloat(alpha)||0;
   var alphaBarPct=Math.min(100,Math.round(alphaN*100));
   var avgN=parseFloat(avg)||0;
@@ -7920,15 +7988,7 @@ function renderMCQReport(avg, alpha) {
 
     uiReportFooterHtml();
 
-  setTimeout(function(){
-    var canvas = document.getElementById('new-dist-chart');
-    var img    = document.getElementById('mcq-chart-img');
-    if (canvas && img) {
-      var src = captureNewChartHiRes() || canvas.toDataURL('image/png');
-      img.src = src;
-      img.style.display = 'block';
-    }
-  }, 250);
+  updateReportChart('mcq-chart-img');
 }
 
 
@@ -7936,14 +7996,13 @@ function renderMCQReport(avg, alpha) {
 // ── KPI Overview Canvas builder ───────────────────────────────────────────────
 // Draws the full Exam Overview card onto an offscreen canvas and returns base64 PNG.
 // Uses Canvas 2D API only — no html2canvas, works on file:// URLs with no CORS issues.
-function buildKpiOverviewCanvas(avg, alpha, chartCanvas) {
+function buildKpiOverviewCanvas(avg, alpha, includeDif) {
   // ── Data ────────────────────────────────────────────────────────────────────
   var nQ = G.nQ || 0;
   var n  = G.students ? G.students.length : 0;
-  var eS = G._distE || [], fS = G._distF || [];
-  var nE = eS.length, nF = fS.length;
-  var eAvg = nE ? Math.round(eS.reduce(function(a,b){return a+b;},0)/nE) : 0;
-  var fAvg = nF ? Math.round(fS.reduce(function(a,b){return a+b;},0)/nF) : 0;
+  var nE = G._lastNE || 0, nF = G._lastNF || 0;
+  var eAvg = G._lastEAvg, fAvg = G._lastFAvg;
+  var chartCanvas = captureReportChart();
   var alphaN = parseFloat(alpha)||0, avgN = parseFloat(avg)||0;
   var nFlagged=0, nEasy=0, nDIF=0, nOk=0, nCredited=0, nDeleted=0, nDiff=0, nPoor=0;
   if (G.mcq) for (var i=0;i<G.mcq.length;i++) {
@@ -7957,7 +8016,7 @@ function buildKpiOverviewCanvas(avg, alpha, chartCanvas) {
     if (fl.indexOf('Difficult')>=0) nDiff++;
     else if (fl.indexOf('Poor')>=0||fl.indexOf('Low')>=0) nPoor++;
   }
-  if (G_DIF_ENABLED&&G.dif) for (var i=0;i<G.dif.length;i++) if(G.dif[i].imp) nDIF++;
+  if (includeDif) for (var i=0;i<G.dif.length;i++) if(G.dif[i].imp) nDIF++;
 
   // ── Helpers ────────────────────────────────────────────────────────────────
   var GARNET='#A31515', TEAL='#0d7a7a', PURPLE='#5c4fc7', GREEN='#2e7d32';
@@ -7993,6 +8052,7 @@ function buildKpiOverviewCanvas(avg, alpha, chartCanvas) {
   var cv=document.createElement('canvas');
   cv.width=W*dpr; cv.height=H*dpr;
   var c=cv.getContext('2d');
+  if (!c) return null;
   c.scale(dpr,dpr);
   c.fillStyle='#fff'; c.fillRect(0,0,W,H);
   c.strokeStyle=BORDER; c.lineWidth=1; rr(c,0,0,W,H,6); c.stroke();
@@ -8015,9 +8075,11 @@ function buildKpiOverviewCanvas(avg, alpha, chartCanvas) {
   c.fillStyle='#1e293b'; c.font='bold 22px Calibri,Arial,sans-serif';
   c.fillText(String(n), kx[0], ky2+38);
   c.fillStyle=TEAL; c.font='9px Calibri,Arial,sans-serif';
-  c.fillText('■ EN '+nE, kx[0], ky2+52);
-  c.fillStyle=PURPLE;
-  c.fillText('■ FR '+nF, kx[0]+55, ky2+52);
+  if (nE || nF) {
+    c.fillText('■ EN '+nE, kx[0], ky2+52);
+    c.fillStyle=PURPLE;
+    c.fillText('■ FR '+nF, kx[0]+55, ky2+52);
+  }
 
   // dividers
   [215,425,635].forEach(function(dx){
@@ -8030,7 +8092,10 @@ function buildKpiOverviewCanvas(avg, alpha, chartCanvas) {
   c.fillStyle=avgBC; c.font='bold 22px Calibri,Arial,sans-serif';
   c.fillText(avgN.toFixed(1)+'%', kx[1], ky2+38);
   bdg(c, avgBadge, kx[1]+80, ky2+38, avgBBg, avgBC);
-  if (nE&&nF) { c.fillStyle=GRAY; c.font='9px Calibri,Arial,sans-serif'; c.fillText('EN '+eAvg+'% · FR '+fAvg+'%', kx[1], ky2+52); }
+  if (nE || nF) {
+    c.fillStyle=GRAY; c.font='9px Calibri,Arial,sans-serif';
+    c.fillText(streamAverageLabel(nE,nF,eAvg,fAvg), kx[1], ky2+52);
+  }
 
   // ── Reliability ──────────────────────────────────────────────────────────
   lbl(c,'Reliability (α)',kx[2],ky2+10);
@@ -8097,12 +8162,16 @@ function buildKpiOverviewCanvas(avg, alpha, chartCanvas) {
 
   // Score Distribution label + legend
   lbl(c,'Score Distribution',pad,chartAreaY+10);
-  c.fillStyle=TEAL; c.font='8px Calibri,Arial,sans-serif'; c.fillText('■',pad,chartAreaY+22);
-  c.fillStyle=GRAY; c.font='8px Calibri,Arial,sans-serif';
-  c.fillText(' English (n='+nE+(nE?' · avg '+eAvg+'%':'')+')',pad+8,chartAreaY+22);
-  c.fillStyle=PURPLE; c.fillText('■',pad+140,chartAreaY+22);
-  c.fillStyle=GRAY; c.font='8px Calibri,Arial,sans-serif';
-  c.fillText(' French (n='+nF+(nF?' · avg '+fAvg+'%':'')+')',pad+148,chartAreaY+22);
+  c.font='8px Calibri,Arial,sans-serif';
+  if (nE || !nF) {
+    c.fillStyle=TEAL; c.fillText('■',pad,chartAreaY+22);
+    c.fillStyle=GRAY; c.fillText(nE?'English (n='+nE+' · avg '+eAvg+'%)':'All students (n='+n+')',pad+8,chartAreaY+22);
+  }
+  if (nF) {
+    var frX=nE?pad+140:pad;
+    c.fillStyle=PURPLE; c.fillText('■',frX,chartAreaY+22);
+    c.fillStyle=GRAY; c.fillText('French (n='+nF+' · avg '+fAvg+'%)',frX+8,chartAreaY+22);
+  }
 
   // Draw existing chart canvas directly — no CORS, no html2canvas needed
   if (chartCanvas) {
@@ -8122,7 +8191,7 @@ function buildKpiOverviewCanvas(avg, alpha, chartCanvas) {
     {l:'Difficult', v:nDiff,    col:'#e24b4a'},
     {l:'Poor disc.',v:nPoor,    col:'#ef9f27'},
   ];
-  if (G_DIF_ENABLED&&nDIF>0) brows.push({l:'DIF flagged',v:nDIF,col:'#5c6bc0'});
+  if (includeDif&&nDIF>0) brows.push({l:'DIF flagged',v:nDIF,col:'#5c6bc0'});
   var mxV=Math.max.apply(null,brows.map(function(r){return r.v;}))||1;
   var barMaxW=155;
   brows.forEach(function(row){
@@ -8134,7 +8203,7 @@ function buildKpiOverviewCanvas(avg, alpha, chartCanvas) {
     c.fillText(String(row.v), breakX+bw+4, bkY+18);
     bkY+=24;
   });
-  if (G_DIF_ENABLED) {
+  if (includeDif) {
     bkY+=4;
     c.strokeStyle=BORDER; c.lineWidth=1;
     c.beginPath(); c.moveTo(breakX,bkY); c.lineTo(W-pad,bkY); c.stroke();
@@ -8211,10 +8280,8 @@ function renderFullReport(avg, alpha) {
 
   // ── Build Exam Overview inline snapshot ───────────────────────────────
   var nQ=G.nQ||0, n=G.students.length;
-  var eScores=G._distE||[], fScores=G._distF||[];
-  var nE=eScores.length, nF=fScores.length;
-  var eAvg=nE?Math.round(eScores.reduce(function(a,b){return a+b;},0)/nE):0;
-  var fAvg=nF?Math.round(fScores.reduce(function(a,b){return a+b;},0)/nF):0;
+  var nE=G._lastNE, nF=G._lastNF;
+  var eAvg=G._lastEAvg, fAvg=G._lastFAvg;
   var alphaN=parseFloat(alpha)||0;
   var alphaBarPct=Math.min(100,Math.round(alphaN*100));
   var avgN=parseFloat(avg)||0;
@@ -8308,35 +8375,23 @@ function renderFullReport(avg, alpha) {
     (difFlagged.length
       ? '<p style="margin-bottom:8px"><b>DIF Results</b><br><i>The following question'+(difFlagged.length!==1?'s':'')+' showed statistically significant DIF (p &lt; '+formatDifThreshold()+'):</i></p>'+
         '<table style="width:100%;margin:0 0 12px;border-collapse:collapse"><thead><tr style="text-align:center"><th>Question</th><th>Elentra ID</th><th>EN % Correct</th><th>FR % Correct</th><th>Interpretation</th><th>Discrimination</th></tr></thead><tbody>'+difTableRows+'</tbody></table>'
-      : '<p><i>No items with statistically significant DIF were detected (p &lt; '+formatDifThreshold()+').</i></p>')+
+      : '<p><i>'+escHtml(difUnflaggedReportMessage())+'</i></p>')+
     uiReportFooterHtml();
 
-  // Capture chart AFTER innerHTML is in the DOM, then build KPI overview via Canvas API
-  // (html2canvas is not used — it fails on file:// URLs; canvas-to-canvas draw has no CORS restriction)
-  setTimeout(function(){
-    var canvas = document.getElementById('new-dist-chart');
-    var img    = document.getElementById('full-chart-img');
-    if (canvas && img) {
-      var src = captureNewChartHiRes() || canvas.toDataURL('image/png');
-      img.src = src;
-      img.style.display = 'block';
-    }
-    // Build the KPI overview card image using Canvas 2D API
-    G._kpiOverviewB64 = buildKpiOverviewCanvas(avg, alpha, canvas);
-  }, 250);
+  updateReportChart('full-chart-img');
 }
 
 // ── Render: DIF KPI strip ──────────────────────────────────────────────────
 function renderDIFKpiStrip() {
   var strip = document.getElementById('dif-kpi-strip');
   if (!strip) return;
-  if (!G_DIF_ENABLED || !G._hasStream || !G._lastN) { strip.style.display = 'none'; return; }
+  if (!hasDifResults() || !G._lastN) { strip.style.display = 'none'; return; }
   var nE   = G._lastNE || 0;
   var nF   = G._lastNF || 0;
   var nQ   = G.nQ || 0;
   var nDIF = (G.dif || []).filter(function(d){ return d.imp; }).length + _ntGetDifItems().length;
-  var enLbl = (((document.getElementById('eng-code')||{}).value)||'EN').trim().toUpperCase();
-  var frLbl = (((document.getElementById('fre-code')||{}).value)||'FR').trim().toUpperCase();
+  var enLbl = G._lastStreamCodes?.EN || 'EN';
+  var frLbl = G._lastStreamCodes?.FR || 'FR';
   var difValCol  = nDIF > 0 ? 'var(--s-warn-text)' : 'var(--s-ok)';
   function _pill(val, lbl, valCol, stateClass) {
     return '<div class="dif-kpi-pill '+stateClass+'">'
@@ -8345,8 +8400,8 @@ function renderDIFKpiStrip() {
       +'</div>';
   }
   strip.innerHTML = '<div style="display:flex;gap:8px;align-items:stretch">'
-    +_pill(nE, enLbl+' Students', 'var(--s-easy-text)', 'is-en')
-    +_pill(nF, frLbl+' Students', 'var(--s-ok)', 'is-fr')
+    +_pill(nE, escHtml(enLbl)+' Students', 'var(--s-easy-text)', 'is-en')
+    +_pill(nF, escHtml(frLbl)+' Students', 'var(--s-ok)', 'is-fr')
     +_pill(nQ, 'Questions', 'var(--c-secondary)', '')
     +_pill(nDIF, 'DIF Flagged', difValCol, nDIF > 0 ? 'is-flagged' : 'is-clear')
     +'</div>';
@@ -8361,8 +8416,8 @@ function getDifReportKpiData() {
     nF: G._lastNF || 0,
     nQ: G.nQ || (G.dif || []).length,
     nDIF: (G.dif || []).filter(function(d){ return d.imp; }).length + _ntGetDifItems().length,
-    enLabel: ((((document.getElementById('eng-code')||{}).value)||'EN').trim().toUpperCase()),
-    frLabel: ((((document.getElementById('fre-code')||{}).value)||'FR').trim().toUpperCase())
+    enLabel: G._lastStreamCodes?.EN || 'EN',
+    frLabel: G._lastStreamCodes?.FR || 'FR'
   };
 }
 function buildDifReportOverviewHtml() {
@@ -8597,6 +8652,12 @@ function renderDIFTable() {
 }
 
 // ── Render: DIF report ────────────────────────────────────────────────────
+function difUnflaggedReportMessage() {
+  return G.dif.every(function(item){return item.suppressionCode;})
+    ? 'DIF could not be assessed for the questions in this analysis.'
+    : 'No items with statistically significant DIF were detected (p < '+formatDifThreshold()+').';
+}
+
 function renderDIFReport() {
   var title   = document.getElementById('exam-title').value||'';
   var dateVal = document.getElementById('exam-date').value;
@@ -8642,12 +8703,13 @@ function renderDIFReport() {
     (flagged.length
       ? '<p style="margin-bottom:8px"><b>DIF Results</b><br><i>The following question'+(flagged.length!==1?'s':'')+' showed statistically significant DIF (p &lt; '+formatDifThreshold()+'):</i></p>'+
         '<table style="width:100%;margin:0 0 12px;border-collapse:collapse"><thead><tr style="text-align:center"><th>Question</th><th>Elentra ID</th><th>EN % Correct</th><th>FR % Correct</th><th>Interpretation</th><th>Discrimination</th></tr></thead><tbody>'+difTableRows+'</tbody></table>'
-      : '<p><i>No items with statistically significant DIF were detected (p &lt; '+formatDifThreshold()+').</i></p>')+
+      : '<p><i>'+escHtml(difUnflaggedReportMessage())+'</i></p>')+
     uiReportFooterHtml();
 }
 
 // ── Exports ───────────────────────────────────────────────────────────────
 function doExport(type) {
+  if (type === 'dif' && !hasDifResults()) return;
   var title=document.getElementById('exam-title').value||'';
   var safe=title.replace(/[^a-z0-9]/gi,'_');
   var filename, rows=[], i, r;
@@ -8762,13 +8824,17 @@ function docxPara(text, opts) {
 // ── KPI stats table for Word export (Option 1: 4-column native OOXML) ─────────
 // Renders Students / Exam Average / Reliability / Question Health in real Word text.
 // No image — fully readable at any zoom, accessible, copyable.
+function streamAverageLabel(nEN,nFR,enAverage,frAverage) {
+  return [nEN?'EN '+enAverage+'%':'',nFR?'FR '+frAverage+'%':''].filter(Boolean).join(' · ');
+}
+
 function docxKpiTable(nStudents, nEN, nFR, avgPct, eAvgPct, fAvgPct, alphaN, nQ, nFlagged, nEasy, nDIF) {
   var GR = '64748b'; // muted gray
   var avgBadge = avgPct>=75?'Good':avgPct>=60?'Acceptable':avgPct>=50?'Low':'Concerning';
   var avgColor = avgPct>=75?'2e7d32':avgPct>=60?'854f0b':avgPct>=50?'b52020':'A31515';
   var alpBadge = alphaN>=0.8?'Good':alphaN>=0.7?'Acceptable':'Needs review';
   var alpColor = alphaN>=0.8?'2e7d32':alphaN>=0.7?'854f0b':'A31515';
-  var streamSub = (nEN&&nFR) ? 'EN '+eAvgPct+'%  ·  FR '+fAvgPct+'%  ·  '+avgBadge : avgBadge;
+  var streamSub = [streamAverageLabel(nEN,nFR,eAvgPct,fAvgPct),avgBadge].filter(Boolean).join(' · ');
   var healthValue = nFlagged > 0 ? String(nFlagged) : '0';
   var healthColor = nFlagged > 0 ? 'C0392B' : '2e7d32';
   var healthSub   = nFlagged > 0
@@ -8815,7 +8881,7 @@ function docxKpiTable(nStudents, nEN, nFR, avgPct, eAvgPct, fAvgPct, alphaN, nQ,
       '<w:gridCol w:w="2428"/><w:gridCol w:w="2428"/><w:gridCol w:w="2428"/><w:gridCol w:w="2429"/>'+
     '</w:tblGrid>'+
     '<w:tr>'+
-      mcqKpiCell('Students',        String(nStudents),       '1e293b',  'EN '+nEN+'  ·  FR '+nFR,  GR)+
+      mcqKpiCell('Students',        String(nStudents),       '1e293b',  (nEN||nFR)?'EN '+nEN+'  ·  FR '+nFR:'',  GR)+
       mcqKpiCell('Exam Average',    avgPct.toFixed(1)+'%',   avgColor,  streamSub,                        avgColor)+
       mcqKpiCell('Reliability (α)', alphaN.toFixed(2), '6a3fa0',  alpBadge,                         alpColor)+
       mcqKpiCell('Question Health', healthValue,             healthColor, healthSub,                       GR, 2429)+
@@ -8940,9 +9006,9 @@ function docxTable(headers, rows, colWidths, opts) {
   return xml;
 }
 
-function docxImage(b64, widthEmu, heightEmu, rId) {
+function docxImage(b64, widthEmu, heightEmu, rId, description) {
   // widthEmu, heightEmu in English Metric Units (1cm = 360000 EMU)
-  return '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr/><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+widthEmu+'" cy="'+heightEmu+'"/><wp:docPr id="1" name="Chart"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="Chart"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="'+rId+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+widthEmu+'" cy="'+heightEmu+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+  return '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr/><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+widthEmu+'" cy="'+heightEmu+'"/><wp:docPr id="1" name="Chart"'+(description?' descr="'+esc(description)+'"':'')+'/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="Chart"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="'+rId+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+widthEmu+'" cy="'+heightEmu+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
 }
 
 function buildDocx(bodyXml, imageB64, title, extraImages, docOptions) {
@@ -9309,7 +9375,15 @@ function exportDistractorReport(mode){
   }).catch(function(err){window._lastDistractorExportError=err.message;alert('Distractor report export failed: '+err.message);throw err;});
 }
 
+function reportScoreChartDescription() {
+  var label = 'Score distribution. All students: '+G._lastN+'.';
+  if (G._lastNE) label += ' English: '+G._lastNE+', average '+G._lastEAvg+'%.';
+  if (G._lastNF) label += ' French: '+G._lastNF+', average '+G._lastFAvg+'%.';
+  return label;
+}
+
 function doExportReport(type) {
+  if ((type === 'dif' || type === 'full') && !hasDifResults()) return;
   recordAuditEvent('report_generated',{report:type,format:'docx'});
   var title = document.getElementById('exam-title').value||'';
   var safe  = title.replace(/[^a-z0-9]/gi,'_');
@@ -9323,8 +9397,6 @@ function doExportReport(type) {
   var dateSuffix = dateStr2 || exportDate;
   var filename = safe+'_'+(type==='mcq'?'MCQ':type==='dif'?'DIF':'Full')+'_Report_'+dateSuffix+'.docx';
 
-  // Capture Exam Overview card as image, then build the Word doc
-  // KPI section is now native OOXML — no image capture needed for any report type
   _doExportReportBuild(type, title, safe, dateStr, a2, avg, dateSuffix, filename, null);
 }
 
@@ -9343,11 +9415,6 @@ function _doExportReportBuild(type, title, safe, dateStr, a2, avg, dateSuffix, f
     _ntAddToArrays(flagged2, easy2);
     var difFlagged2=[]; for(i2=0;i2<G.dif.length;i2++){ if(G.dif[i2].imp) difFlagged2.push(G.dif[i2]); }
     var _ntDifWf=_ntGetDifItems(); if(_ntDifWf.length){difFlagged2=difFlagged2.concat(_ntDifWf);difFlagged2.sort(function(a,b){return (a.num||0)-(b.num||0);});}
-    var a3=(Math.round(G._lastAlpha*100)/100).toFixed(2);
-    var avg3=G._lastAvg;
-    var canvas3=document.getElementById('new-dist-chart');
-    var chartB64_3=canvas3?captureNewChartHiRes()||canvas3.toDataURL('image/png'):null;
-
     var body='';
     // Timestamp
     var genTs3=new Date().toLocaleString('en-CA',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -9402,13 +9469,12 @@ function _doExportReportBuild(type, title, safe, dateStr, a2, avg, dateSuffix, f
     body+=docxH2('Exam Summary');
     body+=docxGarnetLine(1002, 12065, 'left');
     // ── KPI overview — canvas image (matches UI preview exactly) ─────────────
-    var kpiCanvasF = document.getElementById('new-dist-chart');
-    var kpiB64F = buildKpiOverviewCanvas(parseFloat(avg)||0, parseFloat(a2)||0, kpiCanvasF);
+    var kpiB64F = buildKpiOverviewCanvas(parseFloat(avg)||0, parseFloat(a2)||0, true);
     if (kpiB64F) {
-      body += docxImage(kpiB64F, 5943600, 3512000, 'rImgKpi1');
+      body += docxImage(kpiB64F, 5943600, 3512000, 'rImgKpi1', reportScoreChartDescription());
     } else {
       // fallback — OOXML text table if canvas not available
-      body += docxKpiTable(n3, nE3, nF3, parseFloat(avg)||0, eAvg3, fAvg3,
+      body += docxKpiTable(G._lastN, G._lastNE, G._lastNF, parseFloat(avg)||0, G._lastEAvg, G._lastFAvg,
                            parseFloat(a2)||0, G.nQ||G.mcq.length,
                            flagged2.length, easy2.length, difFlagged2.length);
     }
@@ -9512,7 +9578,7 @@ function _doExportReportBuild(type, title, safe, dateStr, a2, avg, dateSuffix, f
       body+=docxTable(['Question','Elentra ID','EN % Correct','FR % Correct','Interpretation','Discrimination'],difRows3,[900,1000,1200,1200,3413,900],{centreCols:[0,1,2,3,5],centre:true,cellMar:43,vAlignBottom:true});
       body+=docxPara('',{spAfter:120});
     } else {
-      body+=docxPara('No items with statistically significant DIF were detected (p < '+formatDifThreshold()+').',{italic:true,sz:24,spAfter:160});
+      body+=docxPara(difUnflaggedReportMessage(),{italic:true,sz:24,spAfter:160});
     }
     body += docxReportByline(esc(genTs3));
     var fullReportImages=[];
@@ -9584,14 +9650,11 @@ function _doExportReportBuild(type, title, safe, dateStr, a2, avg, dateSuffix, f
     body += docxH2('Exam Summary');
     body += docxGarnetLine(1002, 12065, 'left');
     var nM       = G.students ? G.students.length : 0;
-    var eArrM    = G._distE || [], fArrM = G._distF || [];
-    var nEM      = eArrM.length, nFM = fArrM.length;
-    var eAvgM    = nEM ? Math.round(eArrM.reduce(function(a,b){return a+b;},0)/nEM) : 0;
-    var fAvgM    = nFM ? Math.round(fArrM.reduce(function(a,b){return a+b;},0)/nFM) : 0;
-    var kpiCanvasM = document.getElementById('new-dist-chart');
-    var kpiB64M = buildKpiOverviewCanvas(parseFloat(avg)||0, parseFloat(a2)||0, kpiCanvasM);
+    var nEM      = G._lastNE, nFM = G._lastNF;
+    var eAvgM    = G._lastEAvg, fAvgM = G._lastFAvg;
+    var kpiB64M = buildKpiOverviewCanvas(parseFloat(avg)||0, parseFloat(a2)||0, false);
     if (kpiB64M) {
-      body += docxImage(kpiB64M, 5943600, 3512000, 'rImgKpi2');
+      body += docxImage(kpiB64M, 5943600, 3512000, 'rImgKpi2', reportScoreChartDescription());
     } else {
       // fallback — OOXML text table if canvas not available
       body += docxKpiTable(nM, nEM, nFM, parseFloat(avg)||0, eAvgM, fAvgM,
@@ -9733,7 +9796,7 @@ function _doExportReportBuild(type, title, safe, dateStr, a2, avg, dateSuffix, f
       body += docxTable(['Question','Elentra ID','EN % Correct','FR % Correct','Interpretation','Discrimination'],difRowsD,[900,1000,1200,1200,3413,900],{centreCols:[0,1,2,3,5],centre:true,cellMar:43,vAlignBottom:true});
       body += docxPara('',{spAfter:120});
     } else {
-      body += docxPara('No items with statistically significant DIF were detected (p < '+formatDifThreshold()+').',{italic:true,sz:24,spAfter:160});
+      body += docxPara(difUnflaggedReportMessage(),{italic:true,sz:24,spAfter:160});
     }
 
     body += docxReportByline(genTsD);
@@ -9784,8 +9847,8 @@ function refreshExclView() {
   if (!G._lastN || !G.mcq || !G.mcq.length) return;
   var avg   = G_EXCL_VIEW === 'init' && G._initial ? G._initial.avg   : G._lastAvg;
   var alpha = G_EXCL_VIEW === 'init' && G._initial ? G._initial.alpha : G._lastAlpha;
-  var nE    = G_EXCL_VIEW === 'init' && G._initial ? (G._initial.distE ? G._initial.distE.length : G._lastNE) : G._lastNE;
-  var nF    = G_EXCL_VIEW === 'init' && G._initial ? (G._initial.distF ? G._initial.distF.length : G._lastNF) : G._lastNF;
+  var nE    = G._lastNE;
+  var nF    = G._lastNF;
   renderNewSummary(G._lastN, avg, alpha, nE, nF);
   setTimeout(function(){ drawNewDistChart(G._newDistView || 'B'); }, 60);
   renderMCQTable(G._mcqFilter || 'all');
@@ -9938,22 +10001,25 @@ function renderPreflightPanel() {
   var hasKey     = !!(G.key && G.key.length > 0);
   var hasBoth    = hasResults && (G_SOURCE === 'scantron' || hasKey);
 
+  if (G_SOURCE === 'scantron') {
+    var issue = scantronValidationMessage() || streamValidation('scantron').message;
+    panel.style.display = hasBoth || issue ? '' : 'none';
+    var status = issue || 'Ready to confirm Scantron data';
+    var tone = issue ? 'warn' : 'ready';
+    panel.innerHTML = '<div class="fb-preflight-state fb-preflight-'+tone+'" style="padding:7px 12px;border:1px solid var(--c-border);border-radius:7px;color:var(--c-primary);font-size:12px;font-weight:700">'+status+'</div>';
+    return;
+  }
+
   // Only show when at least one file is loaded
   if (!hasResults && !hasKey) { panel.style.display = 'none'; return; }
 
   // Gather flags — anything not ideal
   var flags = [];
 
-  // Stream / DIF
-  var streamOk = true;
-  if (G_DIF_ENABLED) {
-    var eCode = (document.getElementById('en-code')||{}).value || 'E';
-    var fCode = (document.getElementById('fr-code')||{}).value || 'F';
-    var nE = G.students ? G.students.filter(function(s){return s.stream===eCode;}).length : 0;
-    var nF = G.students ? G.students.filter(function(s){return s.stream===fCode;}).length : 0;
-    streamOk = nE > 0 && nF > 0;
-    if (!streamOk) flags.push({label:'DIF stream codes not matched', ok:false});
-  }
+  var mapping = streamValidation('qm');
+  if (qmUploadBlockers().length) flags.push({label:'Correct QuestionMark upload errors', ok:false});
+  var streamOk = !mapping.message;
+  if (!streamOk) flags.push({label:mapping.message, ok:false});
 
   // Exam info — optional, not a flag
   var title = (document.getElementById('exam-title')||{}).value || '';
@@ -9975,12 +10041,10 @@ function renderPreflightPanel() {
   if (hasBoth && !hasFlags) {
     // Option A — compact inline single line
     var src = G_SOURCE === 'scantron' ? 'Scantron' : 'QM';
-    var difStr = G_DIF_ENABLED
-      ? 'DIF on · ' + (eCode||'E') + '/' + (fCode||'F')
-      : 'DIF off';
+    var difStr = G_DIF_ENABLED ? 'DIF on' : (G_STREAM_STATS_ENABLED ? 'Stream statistics on' : 'DIF off');
     panel.innerHTML =
       '<div class="fb-preflight-state fb-preflight-ready" style="display:flex;align-items:center;gap:8px;padding:6px 12px;background:#e8f5e9;border:1px solid #a5d6a7;border-radius:7px;margin-bottom:4px;font-size:11.5px;color:#1b5e20;flex-wrap:wrap">' +
-      '<span style="font-weight:700">✓ Ready to analyze</span>' +
+      '<span style="font-weight:700">✓ Ready to confirm</span>' +
       '<span style="color:#4caf50;opacity:.5">|</span>' +
       '<span>' + src + ' · ' + G.students.length + ' students · ' + G.nQ + ' questions</span>' +
       '<span style="color:#4caf50;opacity:.5">|</span>' +
@@ -10028,12 +10092,8 @@ function renderPreflightPanel() {
       detailRows += row('Answer key', hasKey ? G.key.length + ' answers loaded' : 'Not uploaded', hasKey);
     }
     // DIF
-    if (G_DIF_ENABLED) {
-      detailRows += row('DIF', streamOk
-        ? 'Enabled · ' + (eCode||'E') + '/' + (fCode||'F')
-        : 'Enabled — stream codes not matched', streamOk);
-    } else {
-      detailRows += row('DIF', 'Off', true);
+    if (streamAnalysisRequested()) {
+      detailRows += row('Language streams', mapping.message || 'Assigned', streamOk);
     }
     // Exam info — neutral, not flagged
     detailRows += row('Exam info', (title||'No title') + (date ? ' · ' + date : ' · No date'), true, true);
@@ -10500,7 +10560,7 @@ function renderSessionStatus() {
 
   var hasMcq = ExamSession.hasMcq;
   var hasFb  = !!(ExamSession.hasFeedback || (FB && FB.ready && FB.parsed && FB.parsed.length > 0));
-  var hasDif = !!(hasMcq && G_DIF_ENABLED && G.dif && G.dif.length);
+  var hasDif = hasMcq && hasDifResults();
   var stale  = !!(typeof G_DIRTY !== 'undefined' && G_DIRTY);
 
   // Available reports
@@ -10588,9 +10648,14 @@ function checkRunReady() {
   var isCombined = (typeof G_ANALYSIS_TYPE !== 'undefined' && G_ANALYSIS_TYPE === 'both');
   var hasAnalysisRun = !!(G.mcq && G.mcq.length > 0);
 
-  var uploadValid = isScantron ? scantronUploadBlockers().length===0 : qmUploadBlockers().length===0;
-  var mcqDataPresent = G.nQ > 0 && G.students && G.students.length > 0 && G.key.length > 0 && uploadValid;
-  var mcqReady = mcqDataPresent && (G_MCQ_CONFIRMED || hasAnalysisRun);
+  var scantronProblem = isScantron ? scantronValidationMessage() : '';
+  var mappingProblem = G._legacyStreamMode ? '' : streamValidation(G_SOURCE).message;
+  var uploadValid = !mappingProblem && (isScantron ? !scantronProblem : qmUploadBlockers().length===0);
+  var hasParsedData = G.nQ > 0 && G.students && G.students.length > 0 && G.key.length > 0;
+  var mcqDataPresent = hasParsedData && uploadValid;
+  var mcqConfirmed = G_MCQ_CONFIRMED ||
+    (hasAnalysisRun && !G._streamValidationPending && (!isScantron || !scantronEnsureUploadValidation().rawUpload));
+  var mcqReady = mcqDataPresent && mcqConfirmed;
 
   var fbValidated = !isCombined
     || (FB && FB.parsed && FB.parsed.length > 0); // auto-ready once parsed
@@ -10602,11 +10667,17 @@ function checkRunReady() {
   // ── Status pill ───────────────────────────────────────────────────────────
   var statusEl = document.getElementById('run-status');
   var statusText, statusReady;
-  if (!mcqDataPresent) {
+  if (scantronProblem) {
+    statusText  = scantronProblem;
+    statusReady = false;
+  } else if (hasParsedData && mappingProblem && (isScantron || !qmUploadBlockers().length)) {
+    statusText = mappingProblem;
+    statusReady = false;
+  } else if (!mcqDataPresent) {
     statusText  = isScantron ? 'Upload Scantron file' : 'Upload results & key';
     statusReady = false;
-  } else if (!G_MCQ_CONFIRMED && !hasAnalysisRun) {
-    statusText  = 'Confirm MCQ data \u2193';
+  } else if (!mcqConfirmed) {
+    statusText  = isScantron ? 'Confirm Scantron data ↓' : 'Confirm MCQ data ↓';
     statusReady = false;
   } else if (isCombined && !fbValidated) {
     var fbParsed = !!(FB && FB.parsed && FB.parsed.length > 0);
@@ -10627,17 +10698,23 @@ function checkRunReady() {
   // ── MCQ summary row ───────────────────────────────────────────────────────
   var mcqTextEl = document.getElementById('run-summary-mcq-text');
   if (mcqTextEl) {
-    if (!mcqDataPresent) {
+    var pendingUpload = scantronProblem || (hasParsedData ? mappingProblem : '');
+    if (pendingUpload) {
+      mcqTextEl.textContent = (hasParsedData ? G.nQ+' questions · '+G.students.length+' students · ' : '') + pendingUpload;
+      mcqTextEl.style.color = 'var(--c-secondary)';
+    } else if (!mcqDataPresent) {
       mcqTextEl.textContent = 'Not yet uploaded';
       mcqTextEl.style.color = 'var(--c-muted)';
     } else {
-      var nExc = hasAnalysisRun ? (G.mcq.filter(function(r){return r.excluded;}).length) : 0;
-      var excPart = hasAnalysisRun
+      var showExceptions = hasAnalysisRun && (!isScantron || (mcqConfirmed && !G_DIRTY));
+      var nExc = showExceptions ? (G.mcq.filter(function(r){return r.excluded;}).length) : 0;
+      var excPart = showExceptions
         ? (' \u00B7 ' + (nExc > 0 ? nExc + ' exception' + (nExc !== 1 ? 's' : '') : 'no exceptions'))
         : '';
       var nStu = (G.students ? G.students.length : 0) || G._lastN || 0;
-      mcqTextEl.textContent = G.nQ + ' questions \u00B7 ' + nStu + ' students' + excPart;
-      mcqTextEl.style.color = 'var(--s-easy)';
+      var confirmationPart = isScantron && !mcqConfirmed ? ' · Confirm data' : '';
+      mcqTextEl.textContent = G.nQ + ' questions · ' + nStu + ' students' + excPart + confirmationPart;
+      mcqTextEl.style.color = isScantron && !mcqConfirmed ? 'var(--c-secondary)' : 'var(--s-easy)';
     }
   }
 
@@ -10710,7 +10787,7 @@ function checkRunReady() {
       p5Status.style.color = '#1a5c1a';
     } else {
       var fbParsedP5 = !!(FB && FB.parsed && FB.parsed.length > 0);
-      p5Status.textContent = fbParsedP5 ? 'Review attribution ↓' : 'Upload a feedback file to continue';
+      p5Status.textContent = isScantron && !mcqReady ? statusText : fbParsedP5 ? 'Review attribution ↓' : 'Upload a feedback file to continue';
       p5Status.style.color = 'var(--c-muted)';
     }
   }
@@ -10798,7 +10875,7 @@ function switchAnalysisTable(which) {
   if (mcqGuid)   mcqGuid.style.display   = isMcq ? '' : 'none';
   if (mcqFilter) mcqFilter.style.display = isMcq ? '' : 'none';
   if (btnMcqCsv) btnMcqCsv.style.display = isMcq ? '' : 'none';
-  if (btnDifCsv) btnDifCsv.style.display = isMcq ? 'none' : '';
+  if (btnDifCsv) btnDifCsv.style.display = !isMcq && hasDifResults() ? '' : 'none';
   if (difKpi)    difKpi.style.display    = isMcq ? 'none' : '';
   if (btnMcq)    btnMcq.classList.toggle('seg-active',  isMcq);
   if (btnDif)    btnDif.classList.toggle('seg-active',  !isMcq);
@@ -10929,6 +11006,15 @@ function validatePortableSession(data) {
         if (values.some(function(value){return value!==0&&value!==1;})) throw new Error('Student score row ' + (idx + 1) + ' contains a value other than 0 or 1.');
       });
     });
+    var flags = d.flags || {}, fields = d.fields || {};
+    if (typeof flags.streamStatsEnabled === 'boolean' && flags.legacyStreamMode !== true && (flags.streamStatsEnabled || flags.G_DIF_ENABLED)) {
+      var scantron = flags.G_SOURCE === 'scantron';
+      var codes = {EN:normalizeStreamCode(scantron?fields.scantronEnCode:fields.engCode),
+                   FR:normalizeStreamCode(scantron?fields.scantronFrCode:fields.freCode)};
+      if ((codes.EN && codes.EN===codes.FR) || g.students.some(function(student){return !studentStreamGroup(student,codes,flags.G_SOURCE);})) {
+        throw new Error('The backup contains unresolved language stream assignments.');
+      }
+    }
     Object.keys(g.exclusions||{}).forEach(function(key){
       var qIndex=Number(key),entry=g.exclusions[key];
       if (!Number.isInteger(qIndex)||qIndex<0||qIndex>=g.nQ||!entry||['include','credit','delete'].indexOf(entry.disposition)<0) throw new Error('The backup contains an invalid question exception.');
@@ -11102,7 +11188,7 @@ function getReportReadiness() {
   if(hasMcq)checks.push({ok:reviewed===reviewQs.length,label:reviewQs.length?(reviewed+' of '+reviewQs.length+' review items signed off'):'No flagged questions require sign-off'});
   if(hasFeedback)checks.push({ok:pendingFeedback===0,label:pendingFeedback?pendingFeedback+' feedback comment'+(pendingFeedback===1?'':'s')+' remain unmapped':'Feedback mapping is complete'});
   if(hasMcq&&G._scoreValidation&&G._scoreValidation.mismatches)checks.push({ok:false,label:G._scoreValidation.mismatches+' reconstructed score difference'+(G._scoreValidation.mismatches===1?'':'s')+' require acknowledgement'});
-  var suppressions=(G.dif||[]).filter(function(d){return !!d.suppressionCode;}).length;
+  var suppressions=(hasDifResults()?G.dif:[]).filter(function(d){return !!d.suppressionCode;}).length;
   if(suppressions)checks.push({ok:true,label:suppressions+' DIF non-estimation reason'+(suppressions===1?' is':'s are')+' documented'});
   var ready=checks.every(function(c){return c.ok;});
   return {ready:ready,checks:checks,reviewed:reviewed,reviewTotal:reviewQs.length,pendingFeedback:pendingFeedback};
@@ -11117,7 +11203,7 @@ function renderReportReadiness() {
 
 function updateReportCards() {
   var hasMcq      = !!(G && G._lastN && G.nQ > 0);
-  var hasDif      = hasMcq && G_DIF_ENABLED && G._hasStream;
+  var hasDif      = hasMcq && hasDifResults();
   var hasFeedback = !!(FB && FB.ready && FB.parsed && FB.parsed.length > 0);
 
   function showCard(id, show) {
@@ -11163,6 +11249,7 @@ function updateReportCards() {
 var _currentModalReport = null;
 
 function openReportPreviewModal(which) {
+  if ((which === 'dif' || which === 'combined') && !hasDifResults()) return;
   var trigger = document.activeElement;
   _currentModalReport = which;
   var meta = _reportMeta[which] || _reportMeta.mcq;
@@ -11281,6 +11368,9 @@ function loadDemonstrationSession(skipConfirm) {
   if(hasCurrent&&!skipConfirm&&!confirm('Open the synthetic demonstration?\n\nThis will replace the current working session in AQP. Download a Reopenable AQP backup first if you may need it later.'))return;
   resetAll();
   G_ANALYSIS_TYPE='both'; G_SOURCE='qm'; G_DIF_ENABLED=true; G_MCQ_CONFIRMED=true;
+  G_STREAM_STATS_ENABLED=false;
+  G._legacyStreamMode=false;
+  updateStreamFields();
   var title=document.getElementById('exam-title'), date=document.getElementById('exam-date'), coord=document.getElementById('coordinator-name');
   if(title)title.value='AQP Synthetic Demonstration Exam';
   if(date)date.value='2026-09-28';
@@ -11375,6 +11465,8 @@ function resetAll() {
   var tabReview = document.getElementById('tab-review');
   if (tabReview) tabReview.style.display = 'none';
   G_DIF_ENABLED = true;
+  G_STREAM_STATS_ENABLED = false;
+  updateStreamFields();
   G_DIRTY = false;
   var staleBar=document.getElementById('stale-bar'); if(staleBar) staleBar.style.display='none';
   var sumSep=document.getElementById('summary-separator'); if(sumSep) sumSep.style.display='none';
@@ -11418,6 +11510,7 @@ function resetAll() {
   var btn=document.getElementById('btn-run'); if(btn){btn.disabled=true;btn.style.opacity='0.45';btn.style.cursor='not-allowed';}
   var hint=document.getElementById('run-hint'); if(hint){hint.innerHTML='<svg width="14" height="14" viewBox="0 0 16 16" fill="#374151" style="flex-shrink:0"><circle cx="8" cy="8" r="7"/><rect x="7.1" y="4.5" width="1.8" height="4.5" rx=".9" fill="white"/><circle cx="8" cy="11.2" r="1" fill="white"/></svg>Upload both files to enable analysis';hint.style.color='#374151';hint.style.fontSize='13.5px';hint.style.fontWeight='500';}
   document.getElementById('fi-main').value='';
+  if (G_SOURCE === 'scantron') document.querySelector('#ua-main .upload-label').textContent = 'Click to upload Scantron file';
   document.getElementById('exam-title').value='';
   document.getElementById('exam-date').value='';
   document.getElementById('coordinator-name').value='';
@@ -11434,18 +11527,22 @@ function resetAll() {
 // ── Stream field visibility ───────────────────────────────────────────────
 function updateStreamFields() {
   var isQM      = G_SOURCE !== 'scantron';
-  var difOn     = G_DIF_ENABLED;
+  var streamsOn = streamAnalysisRequested();
+  document.getElementById('language-stream-codes-row').style.display = streamsOn ? '' : 'none';
+  var stats = document.getElementById('stream-stats-enabled');
+  stats.checked = G_STREAM_STATS_ENABLED || G_DIF_ENABLED;
+  stats.disabled = G_DIF_ENABLED;
+  document.getElementById('stream-stats-help').textContent = G_DIF_ENABLED
+    ? 'DIF includes student counts, averages, and score distributions by language.'
+    : 'Show student counts, averages, and score distributions by language.';
   var qmFields  = document.getElementById('qm-stream-fields');
   var scFields  = document.getElementById('scantron-stream-fields');
-  // QM stream fields: visible only if QM + DIF on
-  if (qmFields)  qmFields.style.display  = (isQM && difOn)      ? 'flex' : 'none';
-  // Scantron stream fields: visible only if Scantron + DIF on
-  if (scFields)  scFields.style.display  = (!isQM && difOn)     ? 'flex' : 'none';
+  if (qmFields)  qmFields.style.display  = (isQM && streamsOn)      ? 'flex' : 'none';
+  if (scFields)  scFields.style.display  = (!isQM && streamsOn)     ? 'flex' : 'none';
 }
 
 function toggleDIF() {
   G_DIF_ENABLED = !G_DIF_ENABLED;
-  markDirty();
   var track    = document.getElementById('dif-toggle-track');
   var pill     = document.getElementById('dif-toggle-pill');
   var labelOn  = document.getElementById('dif-label-on');
@@ -11462,27 +11559,30 @@ function toggleDIF() {
     if (labelOn)  { labelOn.style.color  = 'var(--c-muted)';   labelOn.style.fontWeight  = '600'; }
     if (labelOff) { labelOff.style.color = 'var(--c-primary)'; labelOff.style.fontWeight = '700'; }
   }
-  updateStreamFields();
+  streamSettingsChanged(false);
   applyDIFVisibility();
 }
 
 function applyDIFVisibility() {
+  var available = hasDifResults();
+  var difCsv = document.getElementById('btn-dif-csv');
+  if (difCsv && !available) difCsv.style.display = 'none';
   // DIF table toggle button in Analysis tab
   var difToggleBtn = document.getElementById('toggle-btn-dif');
-  if (difToggleBtn) difToggleBtn.style.display = G_DIF_ENABLED ? '' : 'none';
+  if (difToggleBtn) difToggleBtn.style.display = available ? '' : 'none';
   // If DIF disabled and currently showing DIF table, switch back to MCQ
-  if (!G_DIF_ENABLED) {
+  if (!available) {
     var difWrap = document.getElementById('dif-table-wrap');
     if (difWrap && difWrap.style.display !== 'none') switchAnalysisTable('mcq');
   }
   // DIF filter button in MCQ filter bar
   var difFilterBtn = document.getElementById('filter-dif');
-  if (difFilterBtn) difFilterBtn.style.display = G_DIF_ENABLED ? '' : 'none';
+  if (difFilterBtn) difFilterBtn.style.display = available ? '' : 'none';
   // Report preview switcher — show/hide DIF and Full buttons
   var rpDif  = document.getElementById('rp-btn-dif');
   var rpFull = document.getElementById('rp-btn-combined');
-  if (rpDif)  rpDif.style.display  = G_DIF_ENABLED ? '' : 'none';
-  if (rpFull) rpFull.style.display = G_DIF_ENABLED ? '' : 'none';
+  if (rpDif)  rpDif.style.display  = available ? '' : 'none';
+  if (rpFull) rpFull.style.display = available ? '' : 'none';
   // Always reset preview to MCQ on analysis run
   switchReportPreview('mcq');
 }
@@ -11622,7 +11722,9 @@ function updateWorkflowIndicator() {
   var setup=document.getElementById('setup-panel');
   var onSetup=setup&&setup.style.display!=='none'&&setup.style.visibility!=='hidden';
   var hasUpload=!!((G.nQ&&G.students&&G.students.length)||(FB&&FB.parsed&&FB.parsed.length));
-  var validated=!!(G_MCQ_CONFIRMED||ExamSession.hasMcq||(G_ANALYSIS_TYPE==='fb'&&FB&&FB.ready));
+  var scantronValidation = G_SOURCE==='scantron' ? scantronEnsureUploadValidation() : null;
+  var reviewingScantron = onSetup && scantronValidation && (scantronValidation.reading || scantronValidation.rawUpload || scantronValidation.blockers.length);
+  var validated=!!(G_MCQ_CONFIRMED||(!reviewingScantron&&!G._streamValidationPending&&ExamSession.hasMcq)||(G_ANALYSIS_TYPE==='fb'&&FB&&FB.ready));
   var analysed=!!(ExamSession.hasMcq||ExamSession.hasFeedback);
   var review=_workflowReviewState();
   var current=onSetup?(!hasUpload?'upload':!validated?'validate':'analyse')
@@ -11640,7 +11742,7 @@ function updateWorkflowIndicator() {
 function navigateWorkflow(stage) {
   if(stage==='upload'||stage==='validate'||stage==='analyse') {
     goToSetup();
-    var target=stage==='upload'?document.getElementById('upload-grid'):stage==='validate'?(document.getElementById('qm-preview')||document.getElementById('scantron-preview')):document.getElementById('setup-run-footer');
+    var target=stage==='upload'?document.getElementById('upload-grid'):stage==='validate'?(document.getElementById(G_SOURCE==='scantron'?'scantron-preview':'qm-preview')):document.getElementById('setup-run-footer');
     if(target&&target.scrollIntoView)target.scrollIntoView({behavior:'smooth',block:'center'});
     return;
   }
@@ -11920,6 +12022,17 @@ var RELEASE_NOTES = [
   {
     version: '1.0.0-beta.1',
     builds: [
+      {
+        build: '20261128-01',
+        date:  'November 28, 2026',
+        notes: [
+          'Added a Scantron exam-length confirmation when responses extend past the MASTER key. Once confirmed, extra responses are excluded from scoring and analysis. Structural upload errors still prevent confirmation.',
+          'Added language-stream counts, averages, and score distributions as an option for MCQ analysis. DIF includes those statistics and requires students in both groups.',
+          'Moved manual language assignment into upload validation for QuestionMark and Scantron. Matching ignores case and whitespace, and saved assignments persist through recalculation and portable session recovery.',
+          'Aligned report previews and exports with the selected analysis mode. Report charts show the full relevant population, and CSV and JSON analysis records include aggregate score distributions and any DIF suppression reasons.',
+          'Moved language codes to a shared Configure row, marked completed stream assignments in green, and updated the No questions flagged banner for dark mode.'
+        ]
+      },
       {
         build: '20261112-02',
         date:  'November 12, 2026',
@@ -13522,42 +13635,34 @@ function closeExclusionsModal() {
   if (modal) modal.style.display = 'none';
 }
 
-// ── Unmatched course code correction ─────────────────────────────────────
+// ── Manual language assignment ──────────────────────────────────────────
 function applyUnmatchedCorrections() {
-  var selects = document.querySelectorAll('#unmatched-rows select');
-  var allAssigned = true;
-  selects.forEach(function(sel) {
-    if (!sel.value) allAssigned = false;
-  });
-  if (!allAssigned) {
-    alert('Stream assignment incomplete.\n\nWhat happened: One or more students have not been assigned to a language stream.\nWhat to do: Assign every student to EN or FR using the dropdown, then click Save & Run Analysis.');
+  var selects = Array.from(document.querySelectorAll('#unmatched-rows select'));
+  if (!selects.length || G._streamAssignmentStudents !== G.students) {
+    closeUnmatchedModal();
     return;
   }
-  var students = G.students;
-  var corrections = [];
-  selects.forEach(function(sel) {
-    var idx = parseInt(sel.getAttribute('data-idx'), 10);
-    var row = sel.getAttribute('data-row');
-    var original = students[idx].courseCode;
-    var assigned = sel.value;
-    students[idx].stream = assigned;
-    corrections.push('Row ' + row + ' · ' + (students[idx].id||'?') + ' · "' + original + '" → ' + assigned);
-  });
-  // Log to diagnostics
-  var dbgEl = document.getElementById('dbg-main');
-  if (dbgEl) {
-    var existing = dbgEl.innerHTML || '';
-    var logHtml = '<div style="margin-top:8px;padding:8px;background:#fff8e6;border-radius:5px;font-size:11px;font-family:monospace;color:#5a3a00">'
-      + '<strong>Session corrections (' + corrections.length + '):</strong><br>'
-      + corrections.join('<br>') + '</div>';
-    dbgEl.innerHTML = existing + logHtml;
+  var missing = selects.find(function(select){return !select.value;});
+  if (missing) {
+    srAnnounce('Assign every student in this list to English or French before saving.');
+    missing.focus();
+    return;
   }
-  // Close modal and continue analysis
+  var changes = [];
+  selects.forEach(function(select) {
+    var student = G.students[Number(select.dataset.index)];
+    if (select.value !== student.streamAssignment) {
+      student.streamAssignment = select.value;
+      changes.push({row:student._sourceRow || Number(select.dataset.index)+1,from:uploadedStreamCode(student,G_SOURCE),to:select.value});
+    }
+  });
   closeUnmatchedModal();
-  G._pendingUnmatched = [];
-  G._correctionsApplied = true;
-  recordAuditEvent('stream_corrections',{count:corrections.length,assignments:Array.from(selects).map(function(sel){var idx=parseInt(sel.getAttribute('data-idx'),10);return {row:parseInt(sel.getAttribute('data-row'),10),from:students[idx].courseCode||'',to:sel.value};})});
-  _runAnalysis();
+  if (!changes.length) return;
+  markDirty();
+  refreshStreamValidation();
+  recordAuditEvent('stream_corrections',{count:changes.length,assignments:changes});
+  (document.getElementById('assign-language-streams') || document.getElementById('qm-confirm-data') || document.getElementById('sc-confirm-data'))?.focus();
+  srAnnounce('Language stream assignments saved. Review and confirm the uploaded data.');
 }
 
 // ── Modal focus trap utility ──────────────────────────────────────────────
@@ -13822,10 +13927,30 @@ function closeResetModal() {
 
 // ── Unmatched modal helpers ───────────────────────────────────────────────
 function openUnmatchedModal() {
+  var mapping = streamValidation(G_SOURCE);
+  if (mapping.duplicateCodes || !streamAnalysisRequested()) return;
+  var rows = new Set(mapping.unmatched);
+  G.students.forEach(function(student, index) { if (student.streamAssignment) rows.add(index); });
+  if (!rows.size) return;
+  G._streamAssignmentStudents = G.students;
+  document.getElementById('unmatched-count').textContent = mapping.unmatched.length
+    ? mapping.unmatched.length+' student'+(mapping.unmatched.length===1?' needs':'s need')+' a language assignment.'
+    : 'Review the saved manual language assignments.';
+  document.getElementById('unmatched-rows').innerHTML = Array.from(rows).sort(function(a,b){return a-b;}).map(function(index) {
+    var student = G.students[index], row = student._sourceRow || index+1;
+    var name = student.name || [student.first,student.last].filter(Boolean).join(' ');
+    return '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(86px,1fr);gap:4px;padding:8px 14px;border-bottom:1px solid var(--c-border);font-size:12px;overflow-wrap:anywhere">'+
+      [row,student.id,name,uploadedStreamCode(student,G_SOURCE)].map(function(value){return '<div>'+escHtml(value||'—')+'</div>';}).join('')+
+      '<select data-index="'+index+'" aria-label="Language stream for file row '+row+'"><option value="">Choose</option>'+
+      '<option value="EN"'+(student.streamAssignment==='EN'?' selected':'')+'>English</option>'+
+      '<option value="FR"'+(student.streamAssignment==='FR'?' selected':'')+'>French</option></select></div>';
+  }).join('');
   var modal = document.getElementById('unmatched-modal');
-  if (modal) { modal.style.display = 'flex'; trapFocus(modal, document.activeElement); }
+  modal.style.display = 'flex';
+  trapFocus(modal, document.activeElement);
 }
 function closeUnmatchedModal() {
+  G._streamAssignmentStudents = null;
   releaseFocus();
   var modal = document.getElementById('unmatched-modal');
   if (modal) modal.style.display = 'none';
@@ -13836,8 +13961,16 @@ TT.init();
 injectAppVersion();
 updateStreamFields();
 // Dirty-state triggers: stream code changes
-document.getElementById('eng-code').addEventListener('change', markDirty);
-document.getElementById('fre-code').addEventListener('change', markDirty);
+['eng-code','fre-code','scantron-en-code','scantron-fr-code'].forEach(function(id) {
+  var field = document.getElementById(id);
+  field.addEventListener('focus', function() { field.dataset.previousStreamCode = normalizeStreamCode(field.value); });
+  field.addEventListener('change', function() {
+    var normalized = normalizeStreamCode(field.value);
+    if (normalized === field.dataset.previousStreamCode) return;
+    field.dataset.previousStreamCode = normalized;
+    streamSettingsChanged(true);
+  });
+});
 // File re-upload marks dirty (if analysis already run)
 document.getElementById('fi-main').addEventListener('change', function(){ if(G._lastN) markDirty(); });
 document.getElementById('fi-key').addEventListener('change',  function(){ if(G._lastN) markDirty(); });
@@ -17492,12 +17625,25 @@ function switchRoom(room) {
     if (rphS2) rphS2.textContent = 'English vs French student performance compared question by question';
     var feedbackOnlyDif = setFeedbackOnlyRoomState(document.getElementById('main-section-analysis'), isFeedbackOnlyAnalysis(), 'DIF Analysis', 'Upload and run MCQ response data with DIF enabled to use this room.');
     // Show either the table or the not-enabled state
-    var difEnabled = (typeof G_DIF_ENABLED !== 'undefined' && G_DIF_ENABLED);
+    var difEnabled = hasDifResults();
     var difMsg  = document.getElementById('dif-not-enabled-msg');
     var difData = document.getElementById('dif-table-content');
     var difGuid = document.getElementById('dif-guidance');
     if (!feedbackOnlyDif) {
-      if (difMsg)  difMsg.style.display  = difEnabled ? 'none' : 'block';
+      if (difMsg) {
+        difMsg.style.display = difEnabled ? 'none' : 'block';
+        var unavailableTitle = difMsg.querySelector('.room-empty-title');
+        var unavailableDetail = difMsg.querySelector('.room-empty-sub');
+        if (G_DIF_ENABLED && G._lastN) {
+          unavailableTitle.textContent = 'DIF results are unavailable for this analysis';
+          unavailableDetail.textContent = G._hasStream
+            ? 'There are no eligible questions to compare.'
+            : 'DIF requires students in both language groups.';
+        } else {
+          unavailableTitle.textContent = 'DIF analysis was not enabled for this session';
+          unavailableDetail.textContent = 'To run DIF, turn it on in Configure and assign students to the English and French groups.';
+        }
+      }
       if (difData) difData.style.display = difEnabled ? '' : 'none';
       if (difGuid) difGuid.style.display = difEnabled ? 'flex' : 'none';
       renderDIFKpiStrip();
@@ -17627,7 +17773,7 @@ function updateLandingStatus() {
 
   // DIF card — show only if DIF enabled
   var difCard = document.getElementById('lc-dif');
-  if (difCard) difCard.classList.toggle('rc-hidden', !(typeof G_DIF_ENABLED !== 'undefined' && G_DIF_ENABLED));
+  if (difCard) difCard.classList.toggle('rc-hidden', !hasDifResults());
 
   // DIF chips
   var difChips = document.getElementById('lc-dif-chips');
@@ -17658,7 +17804,7 @@ function updateLandingStatus() {
     var _flagged = G.mcq.filter(function(q){ return q.flag && q.flag !== 'Too easy'; });
     var _easy    = G.mcq.filter(function(q){ return q.flag === 'Too easy'; });
     _ntAddToArrays(_flagged, _easy);
-    var _difEnabled = (typeof G_DIF_ENABLED !== 'undefined' && G_DIF_ENABLED && G._hasStream);
+    var _difEnabled = hasDifResults();
     var _dif     = (_difEnabled && G.dif) ? G.dif.filter(function(d){ return d.imp; }) : [];
     var _ntDifOv = _ntGetDifItems();
     if (_ntDifOv.length) { _dif = _dif.concat(_ntDifOv); _dif.sort(function(a,b){return (a.num||0)-(b.num||0);}); }
@@ -17667,12 +17813,12 @@ function updateLandingStatus() {
     // All-clear panel — shown when nothing at all is flagged
     if (_flagged.length === 0 && _easy.length === 0 && _dif.length === 0) {
       var _acSub = _difEnabled
-        ? 'All questions performed within acceptable parameters across both item quality and English/French fairness — no items require attention before generating reports.'
+        ? 'No item-quality flags were found. '+escHtml(difUnflaggedReportMessage())
         : 'All questions are within acceptable parameters — no items require attention before generating reports.';
-      _html += '<div style="display:flex;align-items:flex-start;gap:10px;padding:12px 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;margin-bottom:0">'
+      _html += '<div style="display:flex;align-items:flex-start;gap:10px;padding:12px 16px;background:var(--s-ok-bg);border:1px solid color-mix(in srgb,var(--s-ok) 45%,transparent);border-radius:8px;margin-bottom:0">'
         + '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" style="flex-shrink:0;margin-top:1px"><circle cx="8" cy="8" r="7" stroke="var(--s-ok)" stroke-width="1.5"/><path d="M5 8l2 2 4-4" stroke="var(--s-ok)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-        + '<div><div style="font-size:13px;font-weight:600;color:#166534;margin-bottom:2px">No questions flagged</div>'
-        + '<div style="font-size:12px;color:#4d7c5a;line-height:1.5">' + _acSub + '</div></div>'
+        + '<div><div style="font-size:13px;font-weight:600;color:var(--c-primary);margin-bottom:2px">No questions flagged</div>'
+        + '<div style="font-size:12px;color:var(--c-secondary);line-height:1.5">' + _acSub + '</div></div>'
         + '</div>';
     }
 
@@ -18607,6 +18753,7 @@ function _ntAddToArrays(flagged, easy) {
 
 function _ntGetDifItems() {
   // Returns stored DIF records for DIF-signal NT-included items
+  if (!hasDifResults()) return [];
   var result = [];
   Object.keys(_ntIncluded).forEach(function(k) {
     var ni = _ntIncluded[k]; if (!ni || !ni.r) return;
@@ -18806,7 +18953,7 @@ function updateTopbarExam() {
             <div class="faq-a">
               It depends on your data source:<br><br>
               <strong>QuestionMark (QM):</strong> You need two files — <strong>(1) the results file</strong> (.xlsx), exported directly from QuestionMark, and <strong>(2) the answer key file</strong> (.xlsx), prepared from the same export (see <em>How do I prepare the answer key file?</em> below). Do not modify either file before uploading.<br><br>
-              <strong>Scantron:</strong> You need a single <strong>.txt</strong> file received from the scanning centre. No preparation is required — the answer key is embedded in the MASTER row of the file and will be read automatically. Switch the Data Source toggle in the Data Source &amp; DIF section to Scantron before uploading.
+              <strong>Scantron:</strong> You need a single <strong>.txt</strong> file received from the scanning centre. No preparation is required — the answer key is embedded in the MASTER row of the file and will be read automatically. Switch the Data Source toggle in the Data Source &amp; Language Analysis section to Scantron before uploading.
             </div>
           </div>
 
@@ -18847,9 +18994,9 @@ function updateTopbarExam() {
               <span class="faq-icon">+</span>
             </div>
             <div class="faq-a">
-              The tool handles bilingual exams automatically for both QuestionMark and Scantron. It uses stream codes to separate English and French students and compares their performance in the DIF analysis.<br><br>
-              <strong>QuestionMark:</strong> By default the tool expects <strong>E</strong> for English and <strong>F</strong> for French in the results file stream column. If your export uses different codes, update them in the <strong>Language Codes</strong> field in the Data Source &amp; DIF section before running the analysis.<br><br>
-              <strong>Scantron:</strong> Students are identified by the course code they entered on their scan sheet. Enter the EN and FR course codes in the Data Source &amp; DIF section so the tool can match each student to the correct stream. Because students enter these manually, some variation in codes is common — unmatched codes can be assigned to a stream at run time via the correction modal.
+              Turn on <strong>Language stream statistics</strong> in Configure to see English and French student counts, averages, and score distributions. Turning on <strong>DIF Analysis</strong> includes those statistics and compares item performance across the two groups when both are present. For overall MCQ results, leave both options off.<br><br>
+              <strong>QuestionMark:</strong> The default stream codes are <strong>E</strong> for English and <strong>F</strong> for French. Change them in the <strong>Language stream codes</strong> row if your export uses different values.<br><br>
+              <strong>Scantron:</strong> Enter the English and French course codes from the Scantron export in the same row. AQP ignores case and whitespace when matching codes. Assign any unmatched students in Upload validation before confirming the data.
             </div>
           </div>
 
@@ -18859,7 +19006,7 @@ function updateTopbarExam() {
               <span class="faq-icon">+</span>
             </div>
             <div class="faq-a">
-              Yes. In the <strong>Data Source &amp; DIF</strong> section, switch the toggle from <strong>QM</strong> to <strong>Scantron</strong>. You then upload a single Scantron <strong>.txt</strong> export — no separate answer key file is needed, as the key is embedded in the MASTER row of the Scantron file. The rest of the analysis works identically to the QM path. When DIF is enabled, enter your EN and FR course codes in the Data Source &amp; DIF section so the tool can assign each student to the correct language stream.
+              Yes. In Configure, select <strong>Scantron</strong> as the data source. Upload one Scantron <strong>.txt</strong> export. AQP reads the answer key from the <strong>MASTER</strong> row in that file. If you request language-stream statistics or DIF, enter the language course codes in Configure and resolve any unmatched students in Upload validation.
             </div>
           </div>
 
@@ -18869,10 +19016,18 @@ function updateTopbarExam() {
               <span class="faq-icon">+</span>
             </div>
             <div class="faq-a">
-              When unrecognised course codes are detected, the upload validation panel will show a warning listing each distinct unmatched code and how many students used it. There are two ways to fix this:<br><br>
-              <strong>Quick fix (this session):</strong> When you click <strong>Analyze Exam</strong>, a correction modal will appear listing each affected student. Assign them to the correct stream using the dropdown, then click <strong>Save &amp; Run Analysis</strong>. This applies to the current session only.<br><br>
-              <strong>Global fix:</strong> If the mismatch is due to a typo in the EN or FR course code fields in the Data Source &amp; DIF section, correct them there and click <strong>Re-validate</strong> in the preview panel to refresh the stream counts immediately — no re-upload needed.<br><br>
-              <strong>Permanent fix:</strong> Correct the course codes in the source Scantron file and re-upload.
+              When you request language-stream statistics or DIF, choose <strong>Assign streams</strong> in Upload validation. Assign each listed student to English or French, click <strong>Save assignments</strong>, and review the updated counts before choosing <strong>Confirm and continue</strong>. AQP keeps the assignments through recalculation and in a Reopenable AQP backup.<br><br>
+              If a code in Configure is wrong, correct it in <strong>Language stream codes</strong> and review the updated validation. Changing the matching codes clears any manual assignments. If the source file itself needs correction, update it and upload it again. Overall MCQ analysis with both language options off can proceed without stream assignments.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <div class="faq-q" onclick="toggleFAQ(this)">
+              <span>What if a Scantron file has responses beyond the MASTER key?</span>
+              <span class="faq-icon">+</span>
+            </div>
+            <div class="faq-a">
+              Review the listed rows and check that the MASTER key contains every question on the exam. If the detected length is correct, select the exam-length confirmation in Upload validation. AQP excludes responses beyond that length from scoring and analysis. If the key is incomplete or another structural error is listed, correct the file and upload it again before continuing.
             </div>
           </div>
 
@@ -18991,11 +19146,11 @@ function updateTopbarExam() {
             </div>
             <div class="faq-a">
               After a successful upload, the <strong>Upload validation</strong> panel appears below the upload fields. Its Analysis reconciliation section confirms exactly how AQP interpreted the files before you run the analysis: students included, total questions detected, Disclosure and Unscored exclusions, scored questions retained, answer-key matches, effective scoring denominator, missing responses, language-stream matching, and unresolved findings. If reconstructed scores differ from QuestionMark's score columns, a separate warning appears with the number of differences and the action to take.<br><br>
-              <strong>QuestionMark:</strong> The panel appears once <em>both</em> the results file and answer key are loaded. It also shows both filenames, EN/FR stream breakdown, the first 10 key answers, and a sample of five student rows. Question count, order, Question ID/version, and wording are compared between the two files.<br><br>
-              Validation findings are separated by what you need to do. <strong>Must correct</strong> findings prevent confirmation and analysis. They include duplicate or blank student IDs, duplicate question numbers, mixed scored/Unscored outcomes, invalid response or score values, missing or unsupported key answers, invalid Question ID versions, and results/key mismatches. <strong>Review</strong> findings require verification but do not necessarily prevent analysis; these include blank responses and unrecognised language-stream codes. <strong>Information</strong> describes how the uploaded files are being interpreted and is not a problem.<br><br>
+              <strong>QuestionMark:</strong> The panel appears once <em>both</em> the results file and answer key are loaded. It also shows both filenames, the first 10 key answers, a sample of five student rows, and the EN/FR breakdown when language-stream statistics or DIF are requested. Question count, order, Question ID/version, and wording are compared between the two files.<br><br>
+              Validation findings are separated by what you need to do. <strong>Must correct</strong> findings prevent confirmation and analysis. They include duplicate or blank student IDs, duplicate question numbers, mixed scored/Unscored outcomes, invalid response or score values, missing or unsupported key answers, invalid Question ID versions, and results/key mismatches. <strong>Review</strong> findings require verification but do not necessarily prevent analysis; these include blank responses. When stream statistics or DIF are requested, assign each unmatched student before confirming the upload. <strong>Information</strong> describes how the uploaded files are being interpreted and is not a problem.<br><br>
               When AQP knows the affected location, the finding includes buttons showing the file row, student ID, question, or field. Select a location to open the complete preview and highlight the exact value. For large files, AQP shows the first eight location buttons and reports how many additional locations were found. A blank response means that the student did not provide a usable answer for that question; AQP treats it as unanswered and awards no point, so review the listed locations before continuing.<br><br>
-              <strong>Scantron:</strong> The panel appears after the single Scantron file is uploaded. It shows the same information — filename, counts, key preview, and student sample — with unmatched course codes highlighted if any are found.<br><br>
-              You can fix language codes in the Data Source &amp; DIF section and click <strong>Re-validate</strong>, or choose <strong>Return to uploads</strong> when a source file needs correction. Click <strong>Confirm and continue</strong> once the reconciled structure is correct and no blocking errors remain.
+              <strong>Scantron:</strong> The panel appears after the single Scantron file is uploaded. It shows the same information — filename, counts, key preview, and student sample — with unmatched course codes highlighted when language-stream statistics or DIF are requested.<br><br>
+              Correct the matching codes in Configure if needed, or choose <strong>Return to uploads</strong> if a source file needs correction. Choose <strong>Confirm and continue</strong> once all required checks are resolved.
             </div>
           </div>
 
@@ -19006,7 +19161,7 @@ function updateTopbarExam() {
             </div>
             <div class="faq-a">
               Three options are available in the Reports tab, grouped by purpose.<br><br>
-              <strong>Analysis record (CSV or JSON)</strong> — the same privacy-minimized exam results and audit history in two formats. Choose CSV for Excel or SharePoint review. Choose JSON for systems integration, longitudinal item tracking, or comparison across exam cycles. Both contain the exam summary, per-question statistics, DIF detail, feedback counts, thresholds, timestamps, and reproducibility information; neither contains student-level responses or feedback comment text.<br><br>
+              <strong>Analysis record (CSV or JSON)</strong> — the same privacy-minimized exam results and audit history in two formats. Choose CSV for Excel or SharePoint review. Choose JSON for systems integration, longitudinal item tracking, or comparison across exam cycles. Both contain the exam summary, aggregate score distributions, per-question statistics, feedback counts, thresholds, timestamps, and reproducibility information. When DIF is available, they also include per-question DIF results and any suppression reasons. Student-level responses and feedback comment text appear only in the reopenable backup.<br><br>
               <strong>Reopenable AQP backup (JSON)</strong> — the file to use when you need to reopen the working session on this or another device. It contains de-identified student responses, coordinator decisions, and any feedback comment text, but no student names or institutional IDs. Because it includes response-level and comment data, store and transfer it according to institutional requirements.<br><br>
               All files are named automatically using the exam title and date. An Analysis record cannot be imported; choose the file ending in <strong>_aqp-backup.json</strong> when reopening a session.
             </div>
@@ -19060,7 +19215,7 @@ function updateTopbarExam() {
               <span class="faq-icon">+</span>
             </div>
             <div class="faq-a">
-              The tool excludes structural rows such as headers, timestamps, filters, and summaries. Students with blank or unrecognised stream codes remain included in the overall MCQ statistics, but they are not assigned to EN or FR for DIF until you correct their stream. Blank or duplicate student IDs block confirmation because they can distort counts or create duplicate records. Review Upload validation and the Analysis reconciliation summary before confirming.
+              AQP excludes structural rows such as headers, timestamps, filters, and summaries. Overall MCQ analysis includes every valid student row. When you request language-stream statistics or DIF, assign all students to a language before confirming. Blank or duplicate student IDs block confirmation. Check the student count and findings in Upload validation.
             </div>
           </div>
 
@@ -19070,7 +19225,7 @@ function updateTopbarExam() {
               <span class="faq-icon">+</span>
             </div>
             <div class="faq-a">
-              In the <strong>Data Source &amp; DIF</strong> section, update the EN and FR <strong>Language Codes</strong> fields to match the codes used in your QM export. The tool will re-read the uploaded file using the new codes the next time you run the analysis. Note: changing the codes after an analysis has been run will mark the results as stale and prompt you to re-run.
+              In Configure, turn on <strong>Language stream statistics</strong> or <strong>DIF Analysis</strong>, then enter the values from your export in the <strong>Language stream codes</strong> row. Use stream codes for QuestionMark and course codes for Scantron. After changing the codes, review the updated assignments and confirm the upload again. If analysis has already run, run it again to update your results.
             </div>
           </div>
 
@@ -19861,8 +20016,8 @@ function updateTopbarExam() {
     <div style="background:var(--c-nav-glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);padding:18px 24px 14px;border-bottom:1px solid rgba(0,0,0,0.25);display:flex;align-items:center;gap:10px">
       <div style="width:34px;height:34px;border-radius:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px">⚠</div>
       <div>
-        <div style="font-size:11px;font-weight:700;color:rgba(255,255,255,.8);text-transform:uppercase;letter-spacing:.7px;margin-bottom:2px">DIF Analysis — Action Required</div>
-        <div id="unmatched-modal-title" style="font-size:18px;font-weight:700;color:#fff;font-family:'Aptos Display','Aptos',Calibri,sans-serif;line-height:1">Unrecognised Course Codes</div>
+        <div style="font-size:11px;font-weight:700;color:rgba(255,255,255,.8);text-transform:uppercase;letter-spacing:.7px;margin-bottom:2px">Upload validation</div>
+        <div id="unmatched-modal-title" style="font-size:18px;font-weight:700;color:#fff;font-family:'Aptos Display','Aptos',Calibri,sans-serif;line-height:1">Assign language streams</div>
       </div>
     </div>
 
@@ -19870,17 +20025,17 @@ function updateTopbarExam() {
 
       <!-- Count line -->
       <p style="font-size:13px;color:var(--c-secondary);line-height:1.6;margin-bottom:12px">
-        <strong id="unmatched-count"></strong> could not be matched to a language stream. DIF analysis requires every student to have a recognised course code.
+        <strong id="unmatched-count"></strong>
       </p>
 
       <!-- Session-only notice -->
       <div style="background:#fff8e6;border:1px solid #e8a800;border-radius:7px;padding:9px 13px;font-size:12px;color:#5a3a00;line-height:1.6;margin-bottom:16px">
-        <strong>Two options:</strong> Assign streams below for this session only (changes will not affect your source file), or close this window, fix the source file, and re-upload.
+        Assign English or French to each student below. These assignments are saved with the analysis. You can also correct the source file and upload it again.
       </div>
 
       <!-- Table -->
       <div style="background:var(--c-surface);border:1.5px solid rgba(0,0,0,.28);border-radius:8px;overflow:hidden;margin-bottom:20px">
-        <div style="display:grid;grid-template-columns:50px 1fr 1fr 1fr 120px;padding:8px 14px;background:#eeeff1;border-bottom:1px solid var(--c-border)">
+        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(86px,1fr);gap:4px;padding:8px 14px;background:#eeeff1;border-bottom:1px solid var(--c-border)">
           <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--c-muted)">Row</div>
           <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--c-muted)">Student ID</div>
           <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--c-muted)">Name</div>
@@ -19893,7 +20048,7 @@ function updateTopbarExam() {
       <!-- Buttons -->
       <div style="display:flex;justify-content:flex-end;gap:10px">
         <button onclick="closeUnmatchedModal()" class="btn-dl-secondary">Cancel</button>
-        <button onclick="applyUnmatchedCorrections()" class="btn btn-primary" style="padding:9px 20px;font-size:13px">Save &amp; Run Analysis</button>
+        <button onclick="applyUnmatchedCorrections()" class="btn btn-primary" style="padding:9px 20px;font-size:13px">Save assignments</button>
       </div>
 
     </div>

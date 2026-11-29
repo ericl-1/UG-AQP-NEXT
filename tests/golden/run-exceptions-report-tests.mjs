@@ -139,6 +139,7 @@ async function inspectDocx(page, filename) {
       .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"');
     return {
       text,
+      chartDescriptions: [...documentXml.matchAll(/<wp:docPr[^>]* descr="([^"]+)"/g)].map(match => match[1]),
       tableCount: (documentXml.match(/<w:tbl>/g) || []).length,
       tableGridCount: (documentXml.match(/<w:tblGrid>/g) || []).length,
       hasStyles: stylesXml.includes('w:styleId="Normal"') && stylesXml.includes('w:styleId="TableGrid"'),
@@ -344,6 +345,8 @@ try {
   assert.ok(!difCsvNumbers.includes(2));
   assert.ok(!difCsvNumbers.includes(3));
   assert.deepEqual(difCsvNumbers, calculated.difNumbers);
+  const suppressionColumn = difCsv[0].indexOf("Suppression Reason");
+  assert.ok(difCsv.slice(1).some(row => row[suppressionColumn]), "the DIF CSV must carry suppression reasons");
 
   const sessionCsv = parseCsv(await fs.readFile(sessionCsvPath, "utf8"));
   const summaryHeaderIndex = sessionCsv.findIndex(row => row[0] === "Export Version");
@@ -363,6 +366,9 @@ try {
 
   const json = JSON.parse(await fs.readFile(jsonPath, "utf8"));
   assert.equal(json.summary.effectiveQuestions, reference.effectiveQuestions);
+  assert.equal(json.dif.status, "available");
+  assert.ok(json.audit.difSuppressions.length > 0);
+  assert.equal(json.scoreDistribution.overall.reduce((sum, count) => sum + count, 0), 40);
   assert.equal(json.summary.creditedCount, 1);
   assert.equal(json.summary.deletedCount, 1);
   assert.equal(json.questions.find(item => item.number === 2).disposition, "credit");
@@ -603,9 +609,65 @@ try {
     assert.ok(tables.some(table => table.some(row => row[0] === String(item.number))), `restored report must retain Near Threshold Q${item.number}`);
   }
 
+  // Both no-DIF modes must reach their ordinary report and download entry points.
+  for (const stats of [false, true]) {
+    const mode = await page.evaluate(enabled => {
+      G_DIF_ENABLED = false;
+      setStreamStatisticsEnabled(enabled);
+      confirmParsePreview("qm");
+      _runAnalysis();
+      const chart = captureReportChart();
+      if (enabled) setNewDistView("F");
+      renderMCQReport(G._lastAvg, G._lastAlpha);
+      const preview = document.getElementById("mcq-report-overview");
+      const before = G._auditEvents.length;
+      doExportReport("dif");
+      doExportReport("full");
+      openReportPreviewModal("combined");
+      return {
+        overview: preview.textContent,
+        imageMatchesCompleteChart: document.getElementById("mcq-chart-img").src === chart.toDataURL("image/png"),
+        dif: ["rp-card-dif", "rp-card-combined", "rp-btn-dif", "btn-dif-csv"].map(id => document.getElementById(id).style.display),
+        blocked: G._auditEvents.length === before && document.getElementById("report-preview-modal").style.display === "none",
+      };
+    }, stats);
+    assert.equal(mode.imageMatchesCompleteChart, true, "report chart should be independent of the interactive view");
+    assert.ok(mode.dif.every(display => display === "none"));
+    assert.equal(mode.blocked, true);
+    if (stats) assert.match(mode.overview, /English \(n=20.*French \(n=20/);
+    else {
+      assert.match(mode.overview, /All students \(n=40\)/);
+      assert.doesNotMatch(mode.overview, /English \(n=/);
+    }
+    const modeJson = JSON.parse(await fs.readFile(await saveDownload(page, () => exportSessionJSON(), ".json"), "utf8"));
+    const modeCsv = parseCsv(await fs.readFile(await saveDownload(page, () => exportSessionRecord(), ".csv"), "utf8"));
+    const modeWord = await inspectDocx(page, await saveDownload(page, () => doExportReport("mcq"), ".docx"));
+    assert.equal(modeJson.dif.status, "not_requested");
+    assert.ok(modeJson.questions.every(question => question.dif === null));
+    assert.deepEqual(modeJson.audit.difSuppressions, []);
+    assert.equal(modeJson.summary.enStudents, stats ? 20 : null);
+    assert.equal(modeJson.summary.frStudents, stats ? 20 : null);
+    assert.deepEqual(modeJson.scoreDistribution.overall, json.scoreDistribution.overall);
+    if (stats) {
+      assert.equal(modeJson.scoreDistribution.english.reduce((sum, count) => sum + count, 0), 20);
+      assert.equal(modeJson.scoreDistribution.french.reduce((sum, count) => sum + count, 0), 20);
+    } else {
+      assert.equal(modeJson.scoreDistribution.english, null);
+      assert.equal(modeJson.scoreDistribution.french, null);
+    }
+    const distributionLine = modeCsv.findIndex(row => row[0] === "SCORE DISTRIBUTION");
+    assert.deepEqual(modeCsv[distributionLine + 1], stats ? ["Score band", "All students", "English", "French"] : ["Score band", "All students"]);
+    assert.equal(modeCsv.slice(distributionLine + 2, distributionLine + 12).reduce((sum, band) => sum + Number(band[1]), 0), 40);
+    assert.doesNotMatch(modeWord.text, /Differential Item Functioning/);
+    const wordChart = modeWord.chartDescriptions.find(description => description.startsWith("Score distribution."));
+    assert.ok(wordChart?.includes("All students: 40."));
+    if (stats) assert.match(wordChart, /English: 20, average .*French: 20, average/);
+    else assert.doesNotMatch(wordChart, /English:|French:/);
+  }
+
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(alerts, []);
-  console.log(`PASS: exceptions, Near Threshold persistence, portable session round-trip, HTML previews, CSV, JSON, and 6 Word reports validated.`);
+  console.log(`PASS: exceptions, Near Threshold persistence, portable session round-trip, HTML previews, CSV, JSON, Word reports, and all three analysis modes validated.`);
   console.log(`Generated report files: ${outputDir}`);
 } finally {
   if (browser) await browser.close();
