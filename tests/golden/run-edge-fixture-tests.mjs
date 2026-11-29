@@ -80,24 +80,33 @@ try {
 
     if (scenario.missing > 0) {
       const locatorUi = await page.evaluate(() => ({
-        reviewHeading: document.querySelector('.upload-finding-group[data-severity="warning"]')?.innerText || '',
-        locationCount: document.querySelectorAll('.upload-finding-group[data-severity="warning"] .upload-location-link').length,
+        reviewHeading: document.getElementById("validation-review-title")?.textContent,
+        warningText: document.querySelector('.upload-finding-group[data-severity="warning"]')?.innerText || '',
+        locationCount: document.querySelectorAll('.upload-finding-group[data-severity="warning"] .validation-location-details > .validation-locations .upload-location-link').length,
         retainedLocations: (G._missingResponseLocations || []).map(location => ({
           row: location.row, sourceRow: location.sourceRow, question: location.question, studentId: location.studentId,
         })),
       }));
-      assert.match(locatorUi.reviewHeading, /Items to review before continuing/i, `${scenario.name}: warning heading`);
-      assert.match(locatorUi.reviewHeading, /blank responses.*no point/i, `${scenario.name}: missing-response explanation`);
+      assert.equal(locatorUi.reviewHeading, "Optional review", `${scenario.name}: warning heading`);
+      assert.match(locatorUi.warningText, /blank responses.*no point/i, `${scenario.name}: missing-response explanation`);
       assert.equal(locatorUi.retainedLocations.length, scenario.missing, `${scenario.name}: retained missing-response locations`);
       assert.ok(locatorUi.retainedLocations.every(location => location.row > 0 && location.sourceRow > 0 && location.question > 0 && location.studentId), `${scenario.name}: each missing response has a usable location`);
       assert.equal(locatorUi.locationCount, Math.min(scenario.missing, 8), `${scenario.name}: location chips are bounded for large files`);
-      await page.evaluate(() => document.querySelector('.upload-finding-group[data-severity="warning"] .upload-location-link').click());
-      const focusState = await page.evaluate(() => ({
-        allRowsVisible: document.getElementById('qm-students-all')?.style.display !== 'none',
-        highlighted: document.querySelectorAll('#qm-students-all .upload-location-active').length,
-      }));
+      const target = locatorUi.retainedLocations.find(location => location.question > 5) || locatorUi.retainedLocations[0];
+      const focusState = await page.evaluate(({ row, question }) => {
+        focusUploadLocation("qm", row, question, "response");
+        const highlighted = document.querySelector('#qm-students-all .upload-location-active');
+        return {
+          previewExpanded: !document.getElementById('qm-preview-data').hidden,
+          allRowsVisible: document.getElementById('qm-students-all')?.style.display !== 'none',
+          highlighted: highlighted && [Number(highlighted.closest('tr').dataset.uploadRow), Number(highlighted.dataset.uploadQuestion)],
+          answerVisible: highlighted?.parentElement.style.display !== 'none',
+        };
+      }, target);
+      assert.equal(focusState.previewExpanded, true, `${scenario.name}: finding links expand the raw preview`);
       assert.equal(focusState.allRowsVisible, true, `${scenario.name}: clicking a location opens the complete preview`);
-      assert.equal(focusState.highlighted, 1, `${scenario.name}: clicking a location highlights one exact value`);
+      assert.deepEqual(focusState.highlighted, [target.row, target.question], `${scenario.name}: the exact cell is selected`);
+      assert.equal(focusState.answerVisible, true, `${scenario.name}: the selected answer column is visible`);
     }
 
     await page.evaluate(() => _runAnalysis());
