@@ -97,10 +97,10 @@ try {
       faqText: document.getElementById("faq-overlay").innerText,
     }));
     assert.equal(buildMetadata.appVersion, "1.0.0-beta.1");
-    assert.equal(buildMetadata.build, "20261112-02");
+    assert.equal(buildMetadata.build, "20261128-01");
     assert.equal(buildMetadata.faqVersion, "1.0.0-beta.1");
-    assert.equal(buildMetadata.faqDate, "November 12, 2026");
-    assert.equal(buildMetadata.releaseDate, "November 12, 2026");
+    assert.equal(buildMetadata.faqDate, "November 28, 2026");
+    assert.equal(buildMetadata.releaseDate, "November 28, 2026");
     assert.equal(buildMetadata.latestReleaseBuild, buildMetadata.build);
     assert.equal(buildMetadata.latestReleaseDate, buildMetadata.releaseDate);
     assert.match(buildMetadata.faqText, /Blocking errors/i);
@@ -224,21 +224,57 @@ try {
     await page.close();
   }
 
-  // Unknown stream codes are intentionally correctable warnings, not blockers.
+  // Stream mapping is mandatory for QuestionMark DIF and for descriptive stream statistics.
   {
     const page = await loadPair(path.join(malformedDir, "results_unknown_stream.xlsx"), baseKey);
-    let actual = await state(page);
+    const actual = await state(page);
     assert.deepEqual(actual.blockers, []);
-    assert.ok(actual.warnings.some(message => /language-stream code/i.test(message)));
-    assert.equal(actual.confirmDisabled, false);
-    const reconciliation = await page.evaluate(() => analysisReconciliationSnapshot("qm"));
-    assert.ok(reconciliation.unmatchedStreams > 0);
-    assert.ok(reconciliation.reviewSignals > 0);
-    assert.match(actual.preview, /Review recommended/i);
-    await page.evaluate(() => confirmParsePreview("qm"));
-    actual = await state(page);
-    assert.equal(actual.confirmed, true);
-    assert.equal(actual.runDisabled, false);
+    assert.equal(actual.confirmDisabled, true);
+    assert.equal(actual.runDisabled, true);
+    assert.match(actual.preview, /Assign 1 student to a language stream/i);
+    assert.equal(await page.evaluate(() => confirmParsePreview("qm")), false);
+
+    const results = await page.evaluate(() => {
+      const stats = document.getElementById("stream-stats-enabled");
+      const statsHelp = document.getElementById("stream-stats-help");
+      const codesRow = document.getElementById("language-stream-codes-row");
+      const difOn = { checked: stats.checked, disabled: stats.disabled, help: statsHelp.textContent, codesVisible: getComputedStyle(codesRow).display !== "none" };
+      toggleDIF();
+      const difOff = { checked: stats.checked, disabled: stats.disabled, help: statsHelp.textContent, codesVisible: getComputedStyle(codesRow).display !== "none" };
+      confirmParsePreview("qm");
+      _runAnalysis();
+      const overall = { students: G._lastN, dist: G._distE.length + G._distF.length, dif: G.dif.length };
+      setStreamStatisticsEnabled(true);
+      const codesVisibleWithStats = getComputedStyle(codesRow).display !== "none";
+      const becameBlocked = document.getElementById("qm-confirm-data").disabled && document.getElementById("btn-run").disabled;
+      openUnmatchedModal();
+      const assignment = document.querySelector("#unmatched-rows select");
+      const idx = Number(assignment.dataset.index);
+      const sourceCode = G.students[idx].stream;
+      assignment.value = "EN";
+      applyUnmatchedCorrections();
+      const stayedInValidation = !G_MCQ_CONFIRMED && document.getElementById("btn-run").disabled;
+      const savedAssignment = document.getElementById("stream-assignment-status");
+      const assignmentStatus = { text: savedAssignment.firstElementChild.textContent, background: savedAssignment.style.backgroundColor };
+      confirmParsePreview("qm");
+      _runAnalysis();
+      return {
+        overall, becameBlocked, stayedInValidation, difOn, difOff, codesVisibleWithStats, assignmentStatus,
+        sourceCodePreserved: G.students[idx].stream === sourceCode,
+        assigned: G.students[idx].streamAssignment,
+        languageCounts: [G._lastNE, G._lastNF], dif: G.dif.length,
+        difReportDisplay: getComputedStyle(document.getElementById("rp-btn-dif")).display,
+      };
+    });
+    assert.deepEqual(results, {
+      overall: { students: 40, dist: 40, dif: 0 },
+      difOn: { checked: true, disabled: true, help: "DIF includes student counts, averages, and score distributions by language.", codesVisible: true },
+      difOff: { checked: false, disabled: false, help: "Show student counts, averages, and score distributions by language.", codesVisible: false },
+      codesVisibleWithStats: true,
+      assignmentStatus: { text: "Manual assignments saved. All students are assigned to a language stream.", background: "rgb(237, 248, 237)" },
+      becameBlocked: true, stayedInValidation: true, sourceCodePreserved: true, assigned: "EN",
+      languageCounts: [20, 20], dif: 0, difReportDisplay: "none",
+    });
     await page.close();
   }
 
@@ -303,7 +339,7 @@ try {
       ["valid", validScantron, null],
       ["missing MASTER marker", validScantron.replace("MASTER", "KEY"), /MASTER answer-key row/i],
       ["invalid embedded key", validScantron.replace("\t1\t2\t3\n", "\t1\t6\t3\n"), /MASTER answer-key value/i],
-      ["blank trailing embedded key", validScantron.replace("\t1\t2\t3\n", "\t1\t2\t\n"), /responses beyond the end of the MASTER answer key/i],
+      ["missing interior key entry", validScantron.replace("\t1\t2\t3\n", "\t1\t\t3\n"), /MASTER answer-key value/i],
       ["blank student ID", validScantron.replace("\tS001\t", "\t\t"), /Blank student ID/i],
       ["duplicate student ID", validScantron.replace("\tS002\t", "\tS001\t"), /Duplicate student ID/i],
       ["truncated response row", validScantron.replace("\t1\t2\t3\nF", "\t1\t2\nF"), /did not contain all 3 response columns/i],
@@ -337,6 +373,145 @@ try {
       }
       await page.close();
     }
+  }
+
+  // A short MASTER key with extra responses requires a file-specific acknowledgement.
+  {
+    const page = await newPage();
+    await page.locator("#sp-auth-continue").click();
+    await page.locator("#splash-screen").waitFor({ state: "hidden" });
+    await page.evaluate(() => {
+      setSource("scantron");
+      G_DIF_ENABLED = false;
+      document.getElementById("home-panel").style.display = "none";
+      document.getElementById("setup-panel").style.display = "block";
+      switchSetupTab("mcq");
+      wizardGoTo(4);
+    });
+
+    const master = "E\tMASTER\tAnswer Key\t\t1\t2";
+    const students = ["E\tS001\tStudent One\t\t1\t2", "F\tS002\tStudent Two\t\t2\t2"];
+    const extra = [master + "\t", students[0] + "\t3", students[1] + "\t4\t5"].join("\n");
+    const clean = [master, ...students].join("\n");
+    async function uploadScantron(name, text) {
+      await page.setInputFiles("#fi-main", { name, mimeType: "text/plain", buffer: Buffer.from(text) });
+      await page.waitForFunction(filename => document.getElementById("scantron-preview").innerText.includes(filename), name);
+    }
+
+    const acknowledgement = page.locator("#sc-acknowledge-length");
+    const confirm = page.locator("#sc-confirm-data");
+    const run = page.locator("#btn-run");
+    const footer = page.locator("#run-summary-mcq-text");
+    const preflight = page.locator("#preflight-panel");
+    await uploadScantron("extra.txt", extra);
+    await page.locator("#results-card-collapsed").waitFor({ state: "visible" });
+    assert.match(await footer.textContent(), /2 questions.*2 students.*confirm.*exam length/i);
+    assert.match(await preflight.innerText(), /confirm.*exam length/i);
+    assert.equal(await acknowledgement.isChecked(), false);
+    assert.equal(await confirm.isDisabled(), true);
+    assert.equal(await run.isDisabled(), true);
+    assert.equal(await page.evaluate(() => confirmParsePreview("scantron")), false);
+    await acknowledgement.focus();
+    await acknowledgement.press("Space");
+    assert.equal(await acknowledgement.isChecked(), true);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "sc-acknowledge-length");
+    assert.equal(await confirm.isEnabled(), true);
+    assert.equal(await run.isDisabled(), true);
+    assert.match(await preflight.innerText(), /ready to confirm/i);
+    await acknowledgement.press("Space");
+    assert.equal(await confirm.isDisabled(), true);
+    await acknowledgement.press("Space");
+    await confirm.click();
+    assert.equal(await run.isEnabled(), true);
+    assert.match(await page.locator("#scantron-preview").innerText(), /additional responses excluded/i);
+    assert.deepEqual(await page.evaluate(() => G._reconciliationConfirmation.snapshot.scantronExamLength), {
+      questions: 2, affectedStudentRows: 2, acknowledged: true,
+    });
+    await run.click();
+
+    const scoringSnapshot = () => page.evaluate(() => ({
+      students: G._lastN, questions: G.nQ, denominator: ExamSession.nQuestions,
+      scores: G.students.map(student => student.kt),
+      average: G._lastAvg, alpha: G._lastAlpha, distribution: [G._distE, G._distF],
+      items: G.mcq.map(item => ({ difficulty: item.p, discrimination: item.rpbis, distractors: item.distCounts })),
+    }));
+    const scoredWithExtra = await scoringSnapshot();
+    assert.equal(scoredWithExtra.students, 2);
+    assert.equal(scoredWithExtra.denominator, 2);
+    assert.deepEqual(scoredWithExtra.scores, [2, 1]);
+    assert.equal(scoredWithExtra.average, 75);
+    await page.evaluate(() => goToSetup());
+
+    await uploadScantron("replacement.txt", extra);
+    assert.equal(await acknowledgement.isChecked(), false);
+    assert.equal(await confirm.isDisabled(), true);
+    assert.equal(await run.isDisabled(), true);
+    await acknowledgement.click();
+    assert.equal(await run.isDisabled(), true, "a previous run cannot confirm a replacement");
+    await page.evaluate(() => { setSource("qm"); setSource("scantron"); });
+    assert.equal(await acknowledgement.count(), 0);
+    assert.equal(await run.isDisabled(), true);
+    assert.equal(await footer.textContent(), "Not yet uploaded");
+
+    await uploadScantron("duplicate.txt", extra.replace("S002", "S001"));
+    assert.equal(await acknowledgement.isDisabled(), true);
+    assert.equal(await confirm.isDisabled(), true);
+    assert.equal(await run.isDisabled(), true);
+    assert.match(await preflight.innerText(), /correct.*upload errors/i);
+    assert.match(await page.locator("#scantron-preview").innerText(), /duplicate student ID/i);
+    await uploadScantron("clean.txt", clean);
+    assert.equal(await acknowledgement.count(), 0);
+    await confirm.click();
+    await run.click();
+    assert.deepEqual(await scoringSnapshot(), scoredWithExtra);
+    // Switch to stream statistics, exercise normalization and assign the remaining student.
+    await page.evaluate(() => {
+      goToSetup();
+      document.getElementById("scantron-en-code").value = "MED2202";
+      document.getElementById("scantron-fr-code").value = "MED2602";
+      setStreamStatisticsEnabled(true);
+    });
+    const bilingual = [master, students[0].replace(/^E/, "med 2202"),
+      students[1].replace(/^F/, "MED26 02"), "MED260\tS003\tStudent Three\t\t1\t1"].join("\n");
+    await uploadScantron("bilingual.txt", bilingual);
+    const assign = page.locator("#assign-language-streams");
+    assert.equal(await confirm.isDisabled(), true);
+    await assign.click();
+    const manual = page.locator("#unmatched-rows select");
+    assert.equal(await manual.count(), 1);
+    await manual.selectOption("FR");
+    await page.getByRole("button", { name: "Save assignments" }).click();
+    assert.equal(await run.isDisabled(), true);
+    await confirm.click();
+    await run.click();
+    const streamResult = () => page.evaluate(() => ({
+      counts: [G._lastNE, G._lastNF], dif: G.dif.length,
+      manual: G.students.map(student => student.streamAssignment || null),
+      denominator: ExamSession.nQuestions,
+    }));
+    assert.deepEqual(await streamResult(), { counts: [1, 2], dif: 0, manual: [null, null, "FR"], denominator: 2 });
+    await page.evaluate(() => {
+      G.exclusions = { 0: { disposition: "credit", reason: "Synthetic baseline" } };
+      _runAnalysis();
+    });
+    assert.deepEqual(await streamResult(), { counts: [1, 2], dif: 0, manual: [null, null, "FR"], denominator: 1 });
+    await page.evaluate(() => {
+      const backup = { fileType: SESSION_BACKUP_FILE_TYPE, schemaVersion: SESSION_BACKUP_SCHEMA_VERSION, session: buildSessionDraftState() };
+      resetAll();
+      importPortableSessionObject(backup);
+    });
+    assert.deepEqual(await streamResult(), { counts: [1, 2], dif: 0, manual: [null, null, "FR"], denominator: 1 });
+    await page.evaluate(() => {
+      goToSetup();
+      const field = document.getElementById("scantron-fr-code");
+      field.value = "MED 2202";
+      field.dispatchEvent(new Event("change"));
+    });
+    assert.equal(await confirm.isDisabled(), true);
+    assert.equal(await run.isDisabled(), true);
+    assert.equal(await assign.count(), 0);
+    assert.match(await page.locator("#scantron-preview").innerText(), /Use different English and French codes/i);
+    await page.close();
   }
 
   // A failed feedback replacement must clear the previously valid parse, and a
