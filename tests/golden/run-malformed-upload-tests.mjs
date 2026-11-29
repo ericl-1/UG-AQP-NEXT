@@ -97,13 +97,15 @@ try {
       faqText: document.getElementById("faq-overlay").innerText,
     }));
     assert.equal(buildMetadata.appVersion, "1.0.0-beta.1");
-    assert.equal(buildMetadata.build, "20261128-01");
+    assert.equal(buildMetadata.build, "20261128-02");
     assert.equal(buildMetadata.faqVersion, "1.0.0-beta.1");
     assert.equal(buildMetadata.faqDate, "November 28, 2026");
     assert.equal(buildMetadata.releaseDate, "November 28, 2026");
     assert.equal(buildMetadata.latestReleaseBuild, buildMetadata.build);
     assert.equal(buildMetadata.latestReleaseDate, buildMetadata.releaseDate);
     assert.match(buildMetadata.faqText, /Blocking errors/i);
+    assert.match(buildMetadata.faqText, /Can I continue when my QuestionMark files are missing Elentra IDs\?/i);
+    assert.match(buildMetadata.faqText, /informational note and you can continue/i);
     assert.match(buildMetadata.faqText, /expires after 30 days/i);
     assert.match(buildMetadata.faqText, /Review Queue decisions are saved/i);
     assert.match(buildMetadata.faqText, /Privacy & local data/i);
@@ -119,14 +121,20 @@ try {
       regionVisible: !!document.getElementById("analysis-reconciliation"),
       scoreKpiPresent: !!document.getElementById("recon-score-check"),
       scoreWarningPresent: !!document.getElementById("recon-score-warning"),
-      action: document.querySelector("#analysis-reconciliation .recon-action")?.innerText || "",
+      action: document.getElementById("recon-status")?.textContent,
+      questions: document.getElementById("recon-detected")?.textContent,
+      previewCollapsed: document.getElementById("qm-preview-data")?.hidden,
+      detailExpanded: document.querySelector(".validation-summary details")?.open,
     }));
     assert.equal(reconciliation.regionVisible, true);
-    assert.equal(reconciliation.heading, "Analysis reconciliation");
+    assert.equal(reconciliation.heading, "Validate uploaded data");
     assert.match(reconciliation.button, /Confirm and continue/i);
     assert.equal(reconciliation.scoreKpiPresent, false);
     assert.equal(reconciliation.scoreWarningPresent, false);
-    assert.match(reconciliation.action, /Ready to confirm/i);
+    assert.match(reconciliation.action, /No action required\. Ready to confirm/i);
+    assert.match(reconciliation.questions, /14 detected → 12 scored.*1 disclosure and 1 unscored excluded/i);
+    assert.equal(reconciliation.previewCollapsed, true);
+    assert.equal(reconciliation.detailExpanded, false);
     assert.deepEqual(reconciliation.snapshot, {
       source: "qm",
       students: 40,
@@ -155,6 +163,8 @@ try {
       const result = {
         scoreKpiPresent: !!document.getElementById("recon-score-check"),
         warning: document.getElementById("recon-score-warning")?.innerText || "",
+        status: document.getElementById("recon-status")?.textContent,
+        confirmDisabled: document.getElementById("qm-confirm-data").disabled,
       };
       G.students[0].qmScores[0] = original;
       updateQMPreview();
@@ -163,6 +173,8 @@ try {
     assert.equal(discrepancyUi.scoreKpiPresent, false);
     assert.match(discrepancyUi.warning, /Score discrepancy found/i);
     assert.match(discrepancyUi.warning, /1 of 480/i);
+    assert.match(discrepancyUi.status, /Ready to confirm\. Optional review available/i);
+    assert.equal(discrepancyUi.confirmDisabled, false);
     await page.evaluate(() => confirmParsePreview("qm"));
     actual = await state(page);
     assert.equal(actual.confirmed, true);
@@ -172,6 +184,87 @@ try {
     assert.equal(confirmation.snapshot.questionsDetected, 14);
     assert.equal(confirmation.snapshot.scoredQuestions, 12);
     assert.match(confirmation.confirmedAt, /^\d{4}-\d{2}-\d{2}T/);
+    await page.close();
+  }
+
+  // Missing Elentra IDs show as information on the loaded files, and the
+  // detailed note is readable above the raw diagnostic text in a dark viewport.
+  {
+    const page = await loadPair(baseResults, baseKey);
+    await page.locator("#sp-auth-continue").click();
+    await page.locator("#splash-screen").waitFor({ state: "hidden" });
+    await page.setViewportSize({ width: 620, height: 520 });
+    await page.evaluate(async () => {
+      document.documentElement.dataset.appearance = "dark";
+      document.getElementById("home-panel").style.display = "none";
+      document.getElementById("setup-panel").style.display = "block";
+      switchSetupTab("mcq");
+      wizardGoTo(4);
+
+      const rowsWithoutIds = async id => {
+        const file = document.getElementById(id).files[0];
+        const workbook = XLSX.read(await file.arrayBuffer());
+        const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, defval: "" });
+        rows[1] = rows[1].map(cell => typeof cell === "string" ? cell.replace(/(?:Question\s+)?ID:\s*\d+(?:\/\d+)?/gi, "") : cell);
+        return rows;
+      };
+      parseResults(null, await rowsWithoutIds("fi-main"), false);
+      parseKey(null, await rowsWithoutIds("fi-key"), false);
+    });
+    const imported = await state(page);
+    assert.equal(imported.confirmDisabled, false);
+    assert.deepEqual(imported.blockers, []);
+    assert.deepEqual(imported.warnings, []);
+    assert.match(await page.locator("#recon-status").innerText(), /No action required\. Ready to confirm\./i);
+    for (const id of ["main", "key"]) {
+      const notice = page.locator(`#feedback-${id}`);
+      assert.equal(await notice.isVisible(), true);
+      assert.match(await notice.getAttribute("class"), /upload-feedback-info/);
+      assert.match(await notice.innerText(), /Elentra IDs and versions weren’t found for 12 questions.*You can continue with this file/is);
+    }
+    assert.equal(await page.locator("#results-card-collapsed").isVisible(), true);
+    assert.equal(await page.locator("#key-card-collapsed").isVisible(), true);
+
+    const resultDetails = page.locator("#feedback-main .upload-details-link");
+    const keyDetails = page.locator("#feedback-key .upload-details-link");
+    await resultDetails.focus();
+    await resultDetails.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Upload Diagnostics" });
+    const body = dialog.locator("#diag-modal-body");
+    const results = dialog.locator("#diag-section-feedback-main");
+    const key = dialog.locator("#diag-section-feedback-key");
+    assert.match(await results.locator(".diag-findings").innerText(), /Information.*Elentra IDs and versions weren’t found for 12 questions/is);
+    assert.match(await key.locator(".diag-findings").innerText(), /Information.*Elentra IDs and versions weren’t found for 12 questions/is);
+    assert.match(await key.locator(".diag-findings summary").innerText(), /Affected locations \(12\)/);
+    const layout = await body.evaluate(el => {
+      const details = el.querySelector(".diag-file-details");
+      const header = el.querySelector(".diag-file-header");
+      const theme = document.createElement("span");
+      theme.style.color = "var(--c-primary)";
+      theme.style.backgroundColor = "var(--s-easy-bg)";
+      el.append(theme);
+      const measured = {
+        overflow: el.scrollHeight > el.clientHeight,
+        fullCards: [...el.querySelectorAll(".diag-file")].every(card => card.scrollHeight === card.clientHeight),
+        bodyInk: getComputedStyle(details).color === getComputedStyle(theme).color,
+        headerTint: getComputedStyle(header).backgroundColor === getComputedStyle(theme).backgroundColor,
+        bodyFocused: document.activeElement === el,
+      };
+      theme.remove();
+      return measured;
+    });
+    assert.deepEqual(layout, { overflow: true, fullCards: true, bodyInk: true, headerTint: true, bodyFocused: true });
+    await body.press("End");
+    await page.waitForFunction(() => {
+      const el = document.getElementById("diag-modal-body");
+      return el.scrollTop > 0 && el.scrollHeight - el.scrollTop - el.clientHeight <= 1;
+    });
+    assert.match(await key.locator(".diag-file-details").innerText(), /Q12: [A-E]/);
+    await body.press("Escape");
+    assert.equal(await dialog.isHidden(), true);
+    assert.equal(await resultDetails.evaluate(el => document.activeElement === el), true);
+    await keyDetails.click();
+    assert.ok(await body.evaluate(el => el.scrollTop > 0), "the key shortcut must jump to the key inside the modal");
     await page.close();
   }
 
@@ -220,6 +313,8 @@ try {
     const actual = await state(page);
     assert.deepEqual(actual.blockers, []);
     assert.ok(actual.warnings.some(message => /Multiple possible Disclosure or consent items/i.test(message)));
+    assert.match(await page.locator("#feedback-main").getAttribute("class"), /upload-feedback-warn/);
+    assert.match(actual.mainFeedback, /possible disclosure or consent items.*You can continue with this file/is);
     assert.equal(actual.confirmDisabled, false);
     await page.close();
   }
@@ -255,7 +350,7 @@ try {
       applyUnmatchedCorrections();
       const stayedInValidation = !G_MCQ_CONFIRMED && document.getElementById("btn-run").disabled;
       const savedAssignment = document.getElementById("stream-assignment-status");
-      const assignmentStatus = { text: savedAssignment.firstElementChild.textContent, background: savedAssignment.style.backgroundColor };
+      const assignmentStatus = { text: savedAssignment.firstElementChild.textContent, tone: savedAssignment.dataset.tone };
       confirmParsePreview("qm");
       _runAnalysis();
       return {
@@ -271,7 +366,7 @@ try {
       difOn: { checked: true, disabled: true, help: "DIF includes student counts, averages, and score distributions by language.", codesVisible: true },
       difOff: { checked: false, disabled: false, help: "Show student counts, averages, and score distributions by language.", codesVisible: false },
       codesVisibleWithStats: true,
-      assignmentStatus: { text: "Manual assignments saved. All students are assigned to a language stream.", background: "rgb(237, 248, 237)" },
+      assignmentStatus: { text: "Manual assignments saved. All students are assigned to a language stream.", tone: "ready" },
       becameBlocked: true, stayedInValidation: true, sourceCodePreserved: true, assigned: "EN",
       languageCounts: [20, 20], dif: 0, difReportDisplay: "none",
     });
@@ -289,6 +384,10 @@ try {
     const page = await loadPair(baseResults, path.join(malformedDir, file));
     let actual = await state(page);
     assert.ok(actual.blockers.some(message => pattern.test(message)), `${file}: ${actual.blockers.join(" | ")}`);
+    assert.match(await page.locator("#feedback-key").getAttribute("class"), /upload-feedback-err/, file);
+    if (file === "key_blank_answer.xlsx") {
+      assert.match(actual.keyFeedback, /missing or unsupported answer key value.*Correct the upload before continuing/is);
+    }
     assert.equal(actual.confirmDisabled, true, file);
     assert.equal(actual.runDisabled, true, file);
     await page.evaluate(() => confirmParsePreview("qm"));
@@ -402,11 +501,34 @@ try {
     const confirm = page.locator("#sc-confirm-data");
     const run = page.locator("#btn-run");
     const footer = page.locator("#run-summary-mcq-text");
-    const preflight = page.locator("#preflight-panel");
+    const status = page.locator("#recon-status");
+    const preview = page.locator("#sc-preview-data");
+    const previewToggle = page.locator("#sc-preview-toggle");
     await uploadScantron("extra.txt", extra);
     await page.locator("#results-card-collapsed").waitFor({ state: "visible" });
     assert.match(await footer.textContent(), /2 questions.*2 students.*confirm.*exam length/i);
-    assert.match(await preflight.innerText(), /confirm.*exam length/i);
+    assert.match(await status.innerText(), /1 required action before confirmation/i);
+    assert.match(await page.locator("#sc-length-title").innerText(), /Confirm the 2-question exam length/i);
+    assert.equal(await page.locator("#preflight-panel").isHidden(), true, "the queue replaces the repeated preflight status");
+    assert.equal(await preview.isHidden(), true, "the raw tables start collapsed");
+    await page.getByText("Show affected rows", { exact: false }).click();
+    await page.locator(".validation-locations .upload-location-link").first().click();
+    assert.equal(await preview.isVisible(), true, "an affected row opens a collapsed preview");
+    assert.equal(await previewToggle.getAttribute("aria-expanded"), "true");
+    assert.deepEqual(await page.evaluate(() => ({
+      row: document.activeElement?.dataset.fileRow,
+      highlighted: document.activeElement?.classList.contains("upload-location-active"),
+    })), { row: "2", highlighted: true });
+    await previewToggle.click();
+    assert.equal(await preview.isHidden(), true);
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 850 });
+    const layout = await page.locator(".validation-grid").evaluate(grid => {
+      const [actions, summary] = [...grid.children].map(child => child.getBoundingClientRect());
+      return { stacked: summary.top >= actions.bottom, withinViewport: summary.right <= innerWidth };
+    });
+    assert.deepEqual(layout, { stacked: true, withinViewport: true });
+    await page.setViewportSize(viewport);
     assert.equal(await acknowledgement.isChecked(), false);
     assert.equal(await confirm.isDisabled(), true);
     assert.equal(await run.isDisabled(), true);
@@ -417,7 +539,12 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement?.id), "sc-acknowledge-length");
     assert.equal(await confirm.isEnabled(), true);
     assert.equal(await run.isDisabled(), true);
-    assert.match(await preflight.innerText(), /ready to confirm/i);
+    assert.match(await status.innerText(), /No action required\. Ready to confirm/i);
+    assert.match(await page.locator("#sc-length-title").innerText(), /Exam length confirmed/i);
+    await page.locator("#sc-revalidate").click();
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "sc-revalidate");
+    assert.equal(await acknowledgement.isChecked(), true);
+    await acknowledgement.focus();
     await acknowledgement.press("Space");
     assert.equal(await confirm.isDisabled(), true);
     await acknowledgement.press("Space");
