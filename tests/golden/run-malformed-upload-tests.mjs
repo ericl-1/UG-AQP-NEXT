@@ -83,6 +83,23 @@ try {
     return page;
   }
 
+  async function assertStartOverClearsDiagnostics(page, sectionCount) {
+    const dialog = page.getByRole("dialog", { name: "Upload Diagnostics" });
+    const body = dialog.locator("#diag-modal-body");
+    await page.keyboard.press("Escape");
+    assert.equal(await dialog.isHidden(), true);
+    await page.locator("#topbar-setup-nav").getByRole("button", { name: "Start Over" }).click();
+    await page.getByRole("dialog", { name: "Start a new analysis?" }).getByRole("button", { name: "Confirm" }).click();
+    assert.equal(await page.locator("#diag-modal-body").textContent(), "", "reset must remove the previously rendered diagnostics");
+
+    await page.locator("#btn-menu-topbar").click();
+    await page.getByRole("link", { name: "Upload Diagnostics" }).click();
+    assert.equal(await dialog.isVisible(), true);
+    assert.equal(await body.locator(".diag-file[data-status='none']").count(), sectionCount);
+    assert.equal(await body.locator(".diag-filename, .diag-findings").count(), 0);
+    assert.doesNotMatch(await body.innerText(), /Q\d+: [A-E]|S001|duplicate student ID/i);
+  }
+
   // Baseline acceptance protects against an over-strict validation gate.
   {
     const page = await loadPair(baseResults, baseKey);
@@ -265,6 +282,8 @@ try {
     assert.equal(await resultDetails.evaluate(el => document.activeElement === el), true);
     await keyDetails.click();
     assert.ok(await body.evaluate(el => el.scrollTop > 0), "the key shortcut must jump to the key inside the modal");
+    assert.equal(await body.locator(".diag-filename").count(), 2);
+    await assertStartOverClearsDiagnostics(page, 2);
     await page.close();
   }
 
@@ -638,6 +657,13 @@ try {
     assert.equal(await run.isDisabled(), true);
     assert.equal(await assign.count(), 0);
     assert.match(await page.locator("#scantron-preview").innerText(), /Use different English and French codes/i);
+    await uploadScantron("reset-diagnostics.txt", extra.replace("S002", "S001"));
+    await page.locator("#btn-menu-topbar").click();
+    await page.getByRole("link", { name: "Upload Diagnostics" }).click();
+    const scantronDiagnostics = page.getByRole("dialog", { name: "Upload Diagnostics" });
+    assert.match(await scantronDiagnostics.innerText(), /reset-diagnostics\.txt/);
+    assert.match(await scantronDiagnostics.innerText(), /Duplicate student ID.*S001/i);
+    await assertStartOverClearsDiagnostics(page, 1);
     await page.close();
   }
 

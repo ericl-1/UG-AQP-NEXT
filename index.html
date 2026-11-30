@@ -11471,6 +11471,12 @@ function loadDemonstrationSession(skipConfirm) {
 
 function resetAll() {
   discardDraft(); // C1 — clear draft on reset
+  _dbgStore = {};
+  var diagnosticsModal = document.getElementById('diag-modal');
+  if (diagnosticsModal.style.display === 'flex') closeDiagnosticsModal();
+  var diagnosticsBody = document.getElementById('diag-modal-body');
+  diagnosticsBody.replaceChildren();
+  diagnosticsBody.scrollTop = 0;
   G={students:[],key:[],nQ:0,qLabels:[],qStatus:[],mcq:[],dif:[],exclusions:{},
     _sourceFiles:{},_auditEvents:[],_reviewedAt:{},_isDemo:false,
     _uploadValidation:{resultsBlockers:[],resultsWarnings:[],keyBlockers:[],keyWarnings:[]},
