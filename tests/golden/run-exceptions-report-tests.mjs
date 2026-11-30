@@ -716,6 +716,72 @@ try {
   assert.ok(quotaFailure.draftPreserved && quotaFailure.reportPreserved);
   assert.equal(quotaFailure.title, fbOnly.session.fields.examTitle);
 
+  // Exercise both parsers, then reopen the resulting exam and render the print source.
+  const workbookData = await Promise.all(["golden_qm_results.xlsx", "golden_answer_key.xlsx"].map(
+    file => fs.readFile(path.join(fixtureDir, file), "base64")
+  ));
+  await page.evaluate(async ([resultsFile, keyFile]) => {
+    const marker = `<b data-aqp-literal>O'Neil &amp; "Équipe"</b>`;
+    function checkText(id, ...values) {
+      const el = document.getElementById(id);
+      if (!el || el.querySelector("[data-aqp-literal]") || !values.every(value => el.textContent.includes(value))) {
+        throw new Error("Imported text did not round-trip literally in " + id);
+      }
+    }
+    function rows(base64) {
+      const workbook = XLSX.read(base64, {type:"base64"});
+      return XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {header:1, defval:""});
+    }
+    resetAll();
+    G_SOURCE = "scantron";
+    parseScantronResults("E\tMASTER\tAnswer Key\t\t1\t2\nE\tID " + marker + "\tName " + marker + "\t\t1\t2");
+    for (const id of ["sc-students-preview", "sc-students-all"]) checkText(id, "ID " + marker, "Name " + marker);
+
+    resetAll();
+    G_SOURCE = "qm";
+    G_ANALYSIS_TYPE = "mcq";
+    G_DIF_ENABLED = true;
+    document.getElementById("eng-code").value = "E";
+    document.getElementById("fre-code").value = "F";
+    const results = rows(resultsFile);
+    const header = results.findIndex(row => row.includes("Special 5"));
+    for (const [column, label] of [["Special 5","ID"], ["Special 2","Last"], ["Special 1","First"]]) {
+      results[header + 1][results[header].indexOf(column)] = label + " " + marker;
+    }
+    parseResults(null, results, false);
+    parseKey(null, rows(keyFile), false);
+    for (const id of ["qm-students-preview", "qm-students-all"]) checkText(id, "ID " + marker, "Last " + marker, "First " + marker);
+
+    document.getElementById("exam-title").value = "Exam " + marker;
+    document.getElementById("coordinator-name").value = "Coordinator " + marker;
+    confirmParsePreview("qm");
+    _runAnalysis();
+    const draft = buildSessionDraftState();
+    draft.G.elentraIds[0] = "Item " + marker;
+    draft.G.exclusions[0] = {disposition:"credit", reason:"Reason " + marker, altKeys:[]};
+    importPortableSessionObject({fileType:SESSION_BACKUP_FILE_TYPE, schemaVersion:1, session:draft});
+    renderSessionHistory(draft);
+    checkText("session-history-content", "Exam " + marker);
+    for (const id of ["mcq-report", "full-report", "dif-report"]) checkText(id, "Exam " + marker, "Coordinator " + marker);
+    checkText("mcq-report", "Item " + marker, "Reason " + marker);
+    const originalOpen = window.open;
+    let timeout;
+    const printed = new Promise((resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error("Print window received no report")), 5000);
+      window.open = () => ({document: {write: resolve, close() {}}, closed: true});
+    });
+    try {
+      exportReportPDF("mcq");
+      const printBody = new DOMParser().parseFromString(await printed, "text/html").body;
+      if (printBody.querySelector("[data-aqp-literal]") || !printBody.textContent.includes("Exam " + marker)) {
+        throw new Error("Printed report did not preserve the literal exam title");
+      }
+    } finally {
+      clearTimeout(timeout);
+      window.open = originalOpen;
+    }
+  }, workbookData);
+
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(alerts, []);
   console.log(`PASS: exceptions, Near Threshold persistence, portable session round-trip, HTML previews, CSV, JSON, Word reports, and all three analysis modes validated.`);
