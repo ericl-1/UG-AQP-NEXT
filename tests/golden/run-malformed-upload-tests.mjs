@@ -83,6 +83,15 @@ try {
     return page;
   }
 
+  async function openMcqUploadStep(page) {
+    await page.evaluate(() => {
+      goToSetup();
+      switchSetupTab("mcq");
+      wizardGoTo(4);
+    });
+    await page.locator("#wizard-p4").waitFor({ state: "visible" });
+  }
+
   async function assertStartOverClearsDiagnostics(page, sectionCount) {
     const dialog = page.getByRole("dialog", { name: "Upload Diagnostics" });
     const body = dialog.locator("#diag-modal-body");
@@ -93,7 +102,7 @@ try {
     assert.equal(await page.locator("#diag-modal-body").textContent(), "", "reset must remove the previously rendered diagnostics");
 
     await page.locator("#btn-menu-topbar").click();
-    await page.getByRole("link", { name: "Upload Diagnostics" }).click();
+    await page.getByRole("menuitem", { name: "Upload Diagnostics" }).click();
     assert.equal(await dialog.isVisible(), true);
     assert.equal(await body.locator(".diag-file[data-status='none']").count(), sectionCount);
     assert.equal(await body.locator(".diag-filename, .diag-findings").count(), 0);
@@ -211,12 +220,9 @@ try {
     await page.locator("#sp-auth-continue").click();
     await page.locator("#splash-screen").waitFor({ state: "hidden" });
     await page.setViewportSize({ width: 620, height: 520 });
+    await openMcqUploadStep(page);
     await page.evaluate(async () => {
       document.documentElement.dataset.appearance = "dark";
-      document.getElementById("home-panel").style.display = "none";
-      document.getElementById("setup-panel").style.display = "block";
-      switchSetupTab("mcq");
-      wizardGoTo(4);
 
       const rowsWithoutIds = async id => {
         const file = document.getElementById(id).files[0];
@@ -501,11 +507,8 @@ try {
     await page.evaluate(() => {
       setSource("scantron");
       G_DIF_ENABLED = false;
-      document.getElementById("home-panel").style.display = "none";
-      document.getElementById("setup-panel").style.display = "block";
-      switchSetupTab("mcq");
-      wizardGoTo(4);
     });
+    await openMcqUploadStep(page);
 
     const master = "E\tMASTER\tAnswer Key\t\t1\t2";
     const students = ["E\tS001\tStudent One\t\t1\t2", "F\tS002\tStudent Two\t\t2\t2"];
@@ -603,7 +606,7 @@ try {
     assert.equal(await acknowledgement.isDisabled(), true);
     assert.equal(await confirm.isDisabled(), true);
     assert.equal(await run.isDisabled(), true);
-    assert.match(await preflight.innerText(), /correct.*upload errors/i);
+    assert.match(await status.innerText(), /Must fix before analysis/i);
     assert.match(await page.locator("#scantron-preview").innerText(), /duplicate student ID/i);
     await uploadScantron("clean.txt", clean);
     assert.equal(await acknowledgement.count(), 0);
@@ -659,7 +662,7 @@ try {
     assert.match(await page.locator("#scantron-preview").innerText(), /Use different English and French codes/i);
     await uploadScantron("reset-diagnostics.txt", extra.replace("S002", "S001"));
     await page.locator("#btn-menu-topbar").click();
-    await page.getByRole("link", { name: "Upload Diagnostics" }).click();
+    await page.getByRole("menuitem", { name: "Upload Diagnostics" }).click();
     const scantronDiagnostics = page.getByRole("dialog", { name: "Upload Diagnostics" });
     assert.match(await scantronDiagnostics.innerText(), /reset-diagnostics\.txt/);
     assert.match(await scantronDiagnostics.innerText(), /Duplicate student ID.*S001/i);
