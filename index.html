@@ -2973,6 +2973,7 @@ var _DRAFT_KEY = 'aqp-draft';
 var _DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 var _SESSION_IMPORT_MAX_BYTES = 25 * 1024 * 1024;
 var _sessionAutosaveSuppressed = false;
+var _restoringSession = false;
 
 function _portableStudents(students) {
   return (students || []).map(function(s) {
@@ -3067,7 +3068,7 @@ function buildSessionDraftState() {
 
 function saveSession() {
   // MCQ and feedback-only sessions are both valuable drafts.
-  if (_sessionAutosaveSuppressed || G._streamValidationPending || (!G._lastN && !(FB && FB.ready))) return;
+  if (_restoringSession || _sessionAutosaveSuppressed || G._streamValidationPending || (!G._lastN && !(FB && FB.ready))) return;
   if (G_SOURCE === 'scantron' && (scantronValidationMessage() ||
       (scantronEnsureUploadValidation().rawUpload && !G_MCQ_CONFIRMED))) return;
   try {
@@ -3145,126 +3146,123 @@ function resumeSession() {
     }
     if (!d || !d.G || (!d.G._lastN && !(d.FB && d.FB.ready))) return;
 
-    // 1. Restore DOM fields
-    var f = d.fields || {};
-    var setVal = function(id, val) { var el = document.getElementById(id); if (el && val != null) el.value = val; };
-    setVal('exam-title',  f.examTitle);
-    setVal('exam-date',   f.examDate);
-    setVal('coordinator-name', f.coordinator);
-    setVal('eng-code',    f.engCode);
-    setVal('fre-code',    f.freCode);
-    setVal('scantron-en-code', f.scantronEnCode ?? '');
-    setVal('scantron-fr-code', f.scantronFrCode ?? '');
-
-    // 2. Restore thresholds to DOM + sync sliders
-    if (f.thresholds) {
-      Object.keys(f.thresholds).forEach(function(id) {
-        var el = document.getElementById('thr-' + id);
-        if (el) el.value = f.thresholds[id];
-        syncSlider(id, f.thresholds[id]);
-      });
-    }
-
-    // 3. Restore G_* flags
-    var flags = d.flags || {};
-    if (typeof flags.G_SOURCE      !== 'undefined') G_SOURCE      = flags.G_SOURCE;
-    if (typeof flags.G_DIF_ENABLED !== 'undefined') G_DIF_ENABLED = flags.G_DIF_ENABLED;
-    G_STREAM_STATS_ENABLED = flags.streamStatsEnabled === true;
-    G._legacyStreamMode = flags.legacyStreamMode === true || typeof flags.streamStatsEnabled !== 'boolean';
-    if (typeof G_ANALYSIS_TYPE     !== 'undefined' &&
-        typeof flags.G_ANALYSIS_TYPE !== 'undefined') G_ANALYSIS_TYPE = flags.G_ANALYSIS_TYPE;
-    updateStreamFields();
-
-    // 4. Restore G and ExamSession
-    var savedG = d.G;
-    G.students   = savedG.students   || [];
-    G.key        = savedG.key        || [];
-    G.nQ         = savedG.nQ        || 0;
-    G.qLabels    = savedG.qLabels    || [];
-    G.qStatus    = savedG.qStatus    || [];
-    G.exclusions = savedG.exclusions || {};
-    G.elentraIds = savedG.elentraIds || [];
-    G._sourceFiles = savedG.sourceFiles || {};
-    G._auditEvents = savedG.auditEvents || [];
-    G._reviewedAt = savedG.reviewedAt || {};
-    G._reconciliationConfirmation = savedG.reconciliationConfirmation || null;
-    var restoredSnapshot = G._reconciliationConfirmation?.snapshot;
-    G._reconciliation = {
-      resultsDetected:restoredSnapshot?.questionsDetected || G.nQ,
-      disclosureExcluded:restoredSnapshot?.disclosureExcluded || 0,
-      keyDetected:G.key.length,
-      keyUnscored:restoredSnapshot?.unscoredExcluded || 0
-    };
-    G._uploadValidation = null;
-    G_MCQ_CONFIRMED = !!G._reconciliationConfirmation;
-    var scantronValidation = scantronResetUploadValidation();
-    var examLength = G._reconciliationConfirmation?.snapshot?.scantronExamLength;
-    if (G_SOURCE === 'scantron' && examLength?.acknowledged && examLength.questions === G.nQ) {
-      scantronValidation.trailingResponses = {
-        acknowledged:true, affectedStudentRows:examLength.affectedStudentRows, locations:[]
-      };
-    }
-    G._streamValidationPending = false;
-    G._isDemo = !!savedG.isDemo;
-    // _lastN, _lastAlpha, _hasStream etc. restored for guard checks,
-    // then overwritten by runAnalysis()
-    G._lastN     = savedG._lastN;
-    G._lastAlpha = savedG._lastAlpha;
-    G._hasStream = savedG._hasStream;
-    if (d.ExamSession) {
-      ['examTitle','examDate','coordinator','hasMcq','hasFeedback','mcqStale',
-       'appVersion','appBuild','threshProfile','mcqSource','difEnabled','nStudents',
-       'nQuestions','nFlagged','nEasy','nDif','nFeedbackComments'].forEach(function(k) {
-        if (Object.prototype.hasOwnProperty.call(d.ExamSession, k)) ExamSession[k] = d.ExamSession[k];
-      });
-      ['createdAt','lastMcqAt','lastFeedbackAt'].forEach(function(k) {
-        var rawDate = d.ExamSession[k];
-        var parsedDate = rawDate ? new Date(rawDate) : null;
-        ExamSession[k] = parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate : null;
-      });
-    }
-
-    // 5. Restore FB if present
-    if (d.FB && d.FB.ready) {
-      FB.parsed     = d.FB.parsed     || [];
-      FB.pending    = d.FB.pending    || [];
-      FB.grouped    = d.FB.grouped    || {};
-      FB.bareRefs   = d.FB.bareRefs   || {};
-      FB.general    = d.FB.general    || [];
-      FB.examTitle  = d.FB.examTitle  || '';
-      FB.examDate   = d.FB.examDate   || '';
-      FB.manualMaxQ = d.FB.manualMaxQ || null;
-      FB.maxQUsed   = d.FB.maxQUsed   || null;
-      FB.maxQSource = d.FB.maxQSource || null;
-      FB.ready      = true;
-    }
-
-    // Restore coordinator decisions that live outside G/FB.
-    _ntIncluded = d.ntIncluded || savedG._ntIncluded || {};
-    var savedReviewState = d.reviewState || {};
-    _reviewState = savedReviewState;
-
-    // 6. Hide banner, re-run analysis (recomputes + re-renders). Keep the saved
-    // draft until the successful run replaces it, so a render failure is recoverable.
-    var banner = document.getElementById('draft-resume-banner');
-    if (banner) banner.style.display = 'none';
-
-    if (G._lastN) {
-      runAnalysis();
-      _reviewState = savedReviewState;
-      updateReviewTabLabel();
-      updateSidebarBadges();
-      saveSession();
-      var demoBanner = document.getElementById('demo-session-banner');
-      if (demoBanner) demoBanner.style.display = G._isDemo ? 'flex' : 'none';
-    } else {
-      finaliseFeedback();
-    }
-
+    restoreSessionDraft(d);
   } catch(e) {
-    alert('Could not restore session: ' + e.message + '. Starting fresh.');
-    discardDraft();
+    alert('Could not restore session: ' + e.message);
   }
+}
+
+function applySessionDraft(d) {
+  // 1. Restore DOM fields
+  var f = d.fields || {};
+  var setVal = function(id, val) { var el = document.getElementById(id); if (el && val != null) el.value = val; };
+  setVal('exam-title',  f.examTitle);
+  setVal('exam-date',   f.examDate);
+  setVal('coordinator-name', f.coordinator);
+  setVal('eng-code',    f.engCode ?? 'E');
+  setVal('fre-code',    f.freCode ?? 'F');
+  setVal('scantron-en-code', f.scantronEnCode ?? '');
+  setVal('scantron-fr-code', f.scantronFrCode ?? '');
+
+  // 2. Restore thresholds to DOM + sync sliders
+  Object.keys(THRESH_DEFAULTS).forEach(function(id) {
+    var value = f.thresholds?.[id] ?? THRESH_DEFAULTS[id];
+    setVal('thr-' + id, value);
+    syncSlider(id, value);
+  });
+
+  // 3. Restore G_* flags
+  var flags = d.flags || {};
+  setSource(flags.G_SOURCE === 'scantron' ? 'scantron' : 'qm');
+  G_DIF_ENABLED = flags.G_DIF_ENABLED ?? true;
+  renderDIFToggle();
+  G_STREAM_STATS_ENABLED = flags.streamStatsEnabled === true;
+  G._legacyStreamMode = flags.legacyStreamMode === true || typeof flags.streamStatsEnabled !== 'boolean';
+  G_ANALYSIS_TYPE = d.G._lastN ? (d.FB?.ready ? 'both' : 'mcq') : 'fb';
+  updateStreamFields();
+
+  // 4. Restore G and ExamSession
+  var savedG = d.G;
+  G.students   = savedG.students   || [];
+  G.key        = savedG.key        || [];
+  G.nQ         = savedG.nQ        || 0;
+  G.qLabels    = savedG.qLabels    || [];
+  G.qStatus    = savedG.qStatus    || [];
+  G.exclusions = savedG.exclusions || {};
+  G.elentraIds = savedG.elentraIds || [];
+  G._sourceFiles = savedG.sourceFiles || {};
+  G._auditEvents = savedG.auditEvents || [];
+  G._reviewedAt = savedG.reviewedAt || {};
+  G._reconciliationConfirmation = savedG.reconciliationConfirmation || null;
+  var restoredSnapshot = G._reconciliationConfirmation?.snapshot;
+  G._reconciliation = {
+    resultsDetected:restoredSnapshot?.questionsDetected || G.nQ,
+    disclosureExcluded:restoredSnapshot?.disclosureExcluded || 0,
+    keyDetected:G.key.length,
+    keyUnscored:restoredSnapshot?.unscoredExcluded || 0
+  };
+  G._uploadValidation = null;
+  G_MCQ_CONFIRMED = !!G._reconciliationConfirmation;
+  var scantronValidation = scantronResetUploadValidation();
+  var examLength = G._reconciliationConfirmation?.snapshot?.scantronExamLength;
+  if (G_SOURCE === 'scantron' && examLength?.acknowledged && examLength.questions === G.nQ) {
+    scantronValidation.trailingResponses = {
+      acknowledged:true, affectedStudentRows:examLength.affectedStudentRows, locations:[]
+    };
+  }
+  G._streamValidationPending = false;
+  G._isDemo = !!savedG.isDemo;
+  // _lastN, _lastAlpha, _hasStream etc. restored for guard checks,
+  // then overwritten by runAnalysis()
+  G._lastN     = savedG._lastN;
+  G._lastAlpha = savedG._lastAlpha;
+  G._hasStream = savedG._hasStream;
+  if (d.ExamSession) {
+    ['examTitle','examDate','coordinator','appVersion','appBuild'].forEach(function(k) {
+      if (Object.prototype.hasOwnProperty.call(d.ExamSession, k)) ExamSession[k] = d.ExamSession[k];
+    });
+    var created = d.ExamSession.createdAt && new Date(d.ExamSession.createdAt);
+    ExamSession.createdAt = created && Number.isFinite(created.getTime()) ? created : null;
+  }
+
+  // 5. Restore FB if present
+  if (d.FB && d.FB.ready) {
+    FB.parsed     = d.FB.parsed     || [];
+    FB.pending    = d.FB.pending    || [];
+    FB.grouped    = d.FB.grouped    || {};
+    FB.bareRefs   = d.FB.bareRefs   || {};
+    FB.general    = d.FB.general    || [];
+    FB.examTitle  = d.FB.examTitle  || '';
+    FB.examDate   = d.FB.examDate   || '';
+    FB.manualMaxQ = d.FB.manualMaxQ || null;
+    setVal('fb-max-q', FB.manualMaxQ ?? '');
+    setVal('combined-fb-max-q', FB.manualMaxQ ?? '');
+    FB.maxQUsed   = d.FB.maxQUsed   || null;
+    FB.maxQSource = d.FB.maxQSource || null;
+    FB.ready      = true;
+  }
+
+  // Restore coordinator decisions that live outside G/FB.
+  _ntIncluded = d.ntIncluded || savedG._ntIncluded || {};
+  var savedReviewState = d.reviewState || {};
+  _reviewState = savedReviewState;
+
+  // Recalculate and render both parts synchronously before committing the draft.
+  var banner = document.getElementById('draft-resume-banner');
+  if (banner) banner.style.display = 'none';
+
+  if (G._lastN) {
+    if (!_runAnalysis()) throw new Error('The saved MCQ data could not be analysed.');
+    _reviewState = savedReviewState;
+    updateReviewTabLabel();
+    updateSidebarBadges();
+    var demoBanner = document.getElementById('demo-session-banner');
+    if (demoBanner) demoBanner.style.display = G._isDemo ? 'flex' : 'none';
+  }
+  if (FB.ready) finaliseFeedback();
+  if (G._lastN) document.getElementById('rp-btn-mcq').style.display = '';
+  updateResultsTitle();
+  updateReportCards();
 }
 
 function discardDraft() {
@@ -5713,7 +5711,10 @@ function csvSafeValue(value) {
 function recordAuditEvent(type, details) {
   if (!G._auditEvents) G._auditEvents=[];
   G._auditEvents.push({type:type,at:new Date().toISOString(),details:details||{}});
-  if (G._lastN||(FB&&FB.ready)) setTimeout(function(){saveSession();},0);
+  if (!_restoringSession && (G._lastN || FB.ready)) {
+    var session = G;
+    setTimeout(function(){ if (G === session) saveSession(); }, 0);
+  }
 }
 
 function getReviewQueueQuestions() {
@@ -6539,9 +6540,11 @@ function _runAnalysis() {
   updateExclBanner();
   saveSession(); // C1 — autosave after MCQ analysis
   // Combined mode: auto-run feedback analysis after MCQ completes
-  if (typeof G_ANALYSIS_TYPE !== 'undefined' && G_ANALYSIS_TYPE === 'both' && FB.parsed && FB.parsed.length > 0) {
-    setTimeout(function() { runFeedbackAnalysis(); }, 200);
+  if (!_restoringSession && G_ANALYSIS_TYPE === 'both' && FB.parsed.length) {
+    var session = G;
+    setTimeout(function() { if (G === session) runFeedbackAnalysis(); }, 200);
   }
+  return true;
 }
 
 // ── Cronbach alpha ────────────────────────────────────────────────────────
@@ -9999,7 +10002,8 @@ function srAnnounce(msg, isAlert) {
   if (!el) return;
   // Clear then set — forces re-announcement even if same text
   el.textContent = '';
-  setTimeout(function(){ el.textContent = msg; }, 50);
+  var session = G;
+  setTimeout(function(){ if (G === session) el.textContent = msg; }, 50);
 }
 
 // ── Pre-flight Readiness Panel ───────────────────────────────────────────
@@ -11089,19 +11093,92 @@ function validatePortableSession(data) {
   };
 }
 
+// Rendering changes existing controls as well as generated tables. Keep the original
+// nodes and input values available until both rendering and the storage write succeed.
+function checkpointRestoreScreen() {
+  var controls = Array.from(document.querySelectorAll('input, select, textarea'), function(el) {
+    return {el:el, value:el.value, checked:el.checked, files:el.files ? Array.from(el.files) : null};
+  });
+  var content = document.getElementById('contentArea');
+  var scrollTop = content.scrollTop;
+  var focused = document.activeElement;
+  var observer = new MutationObserver(function(){});
+  observer.observe(document.documentElement, {
+    subtree:true, childList:true, attributes:true, attributeOldValue:true, characterData:true, characterDataOldValue:true
+  });
+  return {
+    finish:function(){ observer.disconnect(); },
+    rollback:function(){
+      var records = observer.takeRecords();
+      observer.disconnect();
+      records.reverse().forEach(function(change) {
+        var el = change.target;
+        if (change.type === 'childList') {
+          change.addedNodes.forEach(function(node){ el.removeChild(node); });
+          change.removedNodes.forEach(function(node){ el.insertBefore(node, change.nextSibling); });
+        } else if (change.type === 'characterData') {
+          el.data = change.oldValue;
+        } else if (change.oldValue === null) {
+          el.removeAttribute(change.attributeName);
+        } else {
+          el.setAttribute(change.attributeName, change.oldValue);
+        }
+      });
+      controls.forEach(function(control) {
+        var el = control.el;
+        if (control.files && control.files.length) {
+          if (control.files.length === el.files.length && control.files.every(function(file, i){return file === el.files[i];})) return;
+          var transfer = new DataTransfer();
+          control.files.forEach(function(file){ transfer.items.add(file); });
+          el.files = transfer.files;
+        } else {
+          el.value = control.value;
+        }
+        if (control.checked !== undefined) el.checked = control.checked;
+      });
+      if (focused && focused.isConnected) focused.focus({preventScroll:true});
+      content.scrollTop = scrollTop;
+    }
+  };
+}
+
+function restoreSessionDraft(draft) {
+  // resetAll replaces G, FB and review objects. Keep references to the live exam,
+  // including unsaved wizard edits, independently of any draft on disk.
+  var previous = {};
+  ['G','FB','_dbgStore','G_SOURCE','G_DIF_ENABLED','G_STREAM_STATS_ENABLED','G_DIRTY',
+   'G_ANALYSIS_TYPE','G_MCQ_CONFIRMED','G_EXCL_VIEW','G_WIZARD_STEP','_ntIncluded',
+   '_reviewState','_reviewSort','_reviewFloatDone','_fbView','_fbSearch','_currentRoom',
+   '_currentReportView','_currentModalReport','_refreshMapScreen','_threshChanged'].forEach(function(key) {
+    previous[key] = window[key];
+  });
+  var previousExam = Object.getOwnPropertyDescriptors(ExamSession);
+  var screen = checkpointRestoreScreen();
+  _restoringSession = true;
+  try {
+    resetAll();
+    _currentModalReport = null;
+    window._refreshMapScreen = null;
+    _fbSearch = '';
+    applySessionDraft(draft);
+    var saved = buildSessionDraftState();
+    renderSessionHistory(saved);
+    localStorage.setItem(_DRAFT_KEY, JSON.stringify(saved));
+    _sessionAutosaveSuppressed = false;
+  } catch (error) {
+    Object.assign(window, previous);
+    Object.defineProperties(ExamSession, previousExam);
+    screen.rollback();
+    throw error;
+  } finally {
+    screen.finish();
+    _restoringSession = false;
+  }
+}
+
 function importPortableSessionObject(data) {
   var draft = validatePortableSession(data);
-  var previous=localStorage.getItem(_DRAFT_KEY);
-  try {
-    localStorage.setItem(_DRAFT_KEY, JSON.stringify(draft));
-    resumeSession();
-  } catch(e) {
-    if(previous===null)localStorage.removeItem(_DRAFT_KEY);else localStorage.setItem(_DRAFT_KEY,previous);
-    if(previous!==null) {
-      try { resumeSession(); } catch(restoreError) { console.error('Could not restore the previous session after an import failure.',restoreError); }
-    }
-    throw e;
-  }
+  restoreSessionDraft(structuredClone(draft));
   return true;
 }
 
@@ -11470,7 +11547,7 @@ function loadDemonstrationSession(skipConfirm) {
 
 
 function resetAll() {
-  discardDraft(); // C1 — clear draft on reset
+  if (!_restoringSession) discardDraft();
   _dbgStore = {};
   var diagnosticsModal = document.getElementById('diag-modal');
   if (diagnosticsModal.style.display === 'flex') closeDiagnosticsModal();
@@ -11508,7 +11585,12 @@ function resetAll() {
   var _sp=document.getElementById('session-pills'); if(_sp){_sp.innerHTML='';_sp.style.display='none';}
   _ntIncluded = {};
   // Clear all results section content so stale data never shows after reset
-  ['section-mcq','section-report','section-dif','section-difrep','section-combined'].forEach(function(id){
+  ['section-mcq','section-report','section-dif','section-difrep','section-combined',
+   'mcq-table','dif-table','dif-kpi-strip','mcq-report','dif-report','full-report',
+   'distractor-findings-report','distractor-full-report','rpm-body','review-queue-content',
+   'landing-mcq-summary','da-content','nt-content','excl-rows','excl-rows-modal','excl-summary',
+   'excl-summary-modal','combined-fb-inline-resolver','results-collapse-detail','key-collapse-detail',
+   'preflight-panel','session-import-preview','privacy-draft-details'].forEach(function(id){
     var el=document.getElementById(id); if(el) el.innerHTML='';
   });
   var fbContent=document.getElementById('fb-results-content'); if(fbContent) fbContent.innerHTML='';
@@ -11564,6 +11646,12 @@ function updateStreamFields() {
 
 function toggleDIF() {
   G_DIF_ENABLED = !G_DIF_ENABLED;
+  renderDIFToggle();
+  streamSettingsChanged(false);
+  applyDIFVisibility();
+}
+
+function renderDIFToggle() {
   var track    = document.getElementById('dif-toggle-track');
   var pill     = document.getElementById('dif-toggle-pill');
   var labelOn  = document.getElementById('dif-label-on');
@@ -11580,8 +11668,6 @@ function toggleDIF() {
     if (labelOn)  { labelOn.style.color  = 'var(--c-muted)';   labelOn.style.fontWeight  = '600'; }
     if (labelOff) { labelOff.style.color = 'var(--c-primary)'; labelOff.style.fontWeight = '700'; }
   }
-  streamSettingsChanged(false);
-  applyDIFVisibility();
 }
 
 function applyDIFVisibility() {
@@ -14881,8 +14967,10 @@ function handleFeedbackUpload(input) {
     return;
   }
   captureSourceFileMetadata('feedback', file);
+  var upload = G._sourceFiles.feedback;
   var reader = new FileReader();
   reader.onload = function(e) {
+    if (G._sourceFiles.feedback !== upload) return;
     try {
       var data = new Uint8Array(e.target.result);
       var wb   = XLSX.read(data, {type:'array'});
@@ -14942,6 +15030,7 @@ function handleFeedbackUpload(input) {
     }
   };
   reader.onerror = function() {
+    if (G._sourceFiles.feedback !== upload) return;
     alert('Could not read the feedback file.\n\nWhat happened: The browser could not read the selected file.\n\nWhat to do: Select the original QuestionMark feedback export and try again.');
   };
   reader.readAsArrayBuffer(file);

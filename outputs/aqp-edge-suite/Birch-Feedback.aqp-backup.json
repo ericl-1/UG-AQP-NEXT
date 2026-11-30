@@ -1,0 +1,18 @@
+{
+  "fileType": "aqp-portable-session",
+  "schemaVersion": 1,
+  "app": { "version": "1.0.0-beta.1", "build": "20261128-02" },
+  "session": {
+    "fields": { "examTitle": "Synthetic feedback exam Birch" },
+    "flags": { "G_ANALYSIS_TYPE": "fb", "G_DIF_ENABLED": false, "streamStatsEnabled": false },
+    "G": { "nQ": 0, "key": [], "students": [] },
+    "FB": {
+      "ready": true,
+      "examTitle": "Synthetic feedback exam Birch",
+      "manualMaxQ": 3,
+      "maxQUsed": 3,
+      "maxQSource": "manual",
+      "parsed": [{ "status": "auto", "qNums": [2], "text": "Birch question comment about the wording of question two.", "rawIdx": 0 }]
+    }
+  }
+}

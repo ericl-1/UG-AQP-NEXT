@@ -420,59 +420,40 @@ try {
   assert.match(validationErrors.invalidReviewQuestion, /invalid review question reference/);
 
   const failedImportSafety = await page.evaluate(payload => {
-    const stableDraft = raw => {
-      const draft = JSON.parse(raw);
-      return {
-        fields: draft.fields,
-        flags: draft.flags,
-        key: draft.G.key,
-        nQ: draft.G.nQ,
-        students: draft.G.students.map(student => ({
-          stream: student.stream,
-          courseCode: student.courseCode,
-          outcomes: student.outcomes,
-          qmScores: student.qmScores,
-          scores: student.scores
-        })),
-        exclusions: draft.G.exclusions,
-        feedback: draft.FB,
-        nearThresholdIncluded: draft.ntIncluded,
-        reviewState: draft.reviewState
-      };
-    };
     const previous = localStorage.getItem(_DRAFT_KEY);
     const corrupt = structuredClone(payload);
     corrupt.session.G.key[0] = "z";
     let validationMessage = "";
     try { importPortableSessionObject(corrupt); } catch (error) { validationMessage = error.message; }
     const afterValidationFailure = localStorage.getItem(_DRAFT_KEY);
-    const originalResume = resumeSession;
-    let attempts = 0;
-    resumeSession = function() { attempts++; if (attempts === 1) throw new Error("synthetic apply failure"); return originalResume(); };
+
+    const title = document.getElementById("exam-title");
+    const savedTitle = title.value;
+    title.value = "Unsaved active exam title";
+    const active = G;
+    const feedback = FB;
+    const report = document.getElementById("mcq-report").firstElementChild;
+    const render = renderMCQReport;
     let applyMessage = "";
     try {
+      renderMCQReport = () => { throw new Error("synthetic report render failure"); };
       importPortableSessionObject(payload);
     } catch (error) {
       applyMessage = error.message;
     } finally {
-      resumeSession = originalResume;
+      renderMCQReport = render;
     }
-    const afterApplyFailure = localStorage.getItem(_DRAFT_KEY);
-    return {
-      validationMessage,
-      applyMessage,
-      previous,
-      afterValidationFailure,
-      previousStable: stableDraft(previous),
-      afterApplyFailureStable: stableDraft(afterApplyFailure),
-      attempts
-    };
+    const activePreserved = G === active && FB === feedback && title.value === "Unsaved active exam title"
+      && document.getElementById("mcq-report").firstElementChild === report;
+    title.value = savedTitle;
+    return { validationMessage, applyMessage, activePreserved, previous, afterValidationFailure,
+      afterApplyFailure: localStorage.getItem(_DRAFT_KEY) };
   }, backup);
   assert.match(failedImportSafety.validationMessage, /unsupported answer-key value/);
-  assert.match(failedImportSafety.applyMessage, /synthetic apply failure/);
-  assert.equal(failedImportSafety.afterValidationFailure, failedImportSafety.previous, "validation failure must preserve the current draft");
-  assert.deepEqual(failedImportSafety.afterApplyFailureStable, failedImportSafety.previousStable, "apply failure must restore the current draft contents");
-  assert.equal(failedImportSafety.attempts, 2, "apply failure must attempt to reload the previous session");
+  assert.match(failedImportSafety.applyMessage, /synthetic report render failure/);
+  assert.ok(failedImportSafety.activePreserved, "restore must preserve the active exam, report and unsaved fields");
+  assert.equal(failedImportSafety.afterValidationFailure, failedImportSafety.previous);
+  assert.equal(failedImportSafety.afterApplyFailure, failedImportSafety.previous);
 
   const workflowUi = await page.evaluate(payload => {
     const older = { ...payload, app: { ...payload.app, build: "20260927-03" } };
@@ -664,6 +645,76 @@ try {
     if (stats) assert.match(wordChart, /English: 20, average .*French: 20, average/);
     else assert.doesNotMatch(wordChart, /English:|French:/);
   }
+
+  // Import two distinctly labelled exams into the same tab, without Start Over.
+  const readBackup = async name => JSON.parse(await fs.readFile(path.join(projectRoot, "outputs", "aqp-edge-suite", name), "utf8"));
+  const mcqOnly = await readBackup("Cedar-MCQ.aqp-backup.json");
+  const fbOnly = await readBackup("Birch-Feedback.aqp-backup.json");
+  for (const payload of [fbOnly, mcqOnly, fbOnly]) {
+    const feedbackOnly = payload === fbOnly;
+    await page.evaluate(data => {
+      openSessionImportPreview(data, null);
+      confirmSessionImport();
+    }, payload);
+    const snapshot = await page.evaluate(() => ({
+      mcq: ExamSession.hasMcq,
+      feedback: ExamSession.hasFeedback,
+      title: document.getElementById("exam-title").value,
+      mcqReport: document.getElementById("mcq-report").textContent,
+      feedbackReport: document.getElementById("feedback-report").textContent,
+      mcqCard: document.getElementById("rp-card-mcq").style.display,
+      feedbackCard: document.getElementById("rp-card-feedback").style.display,
+      record: buildAnalysisRecord(),
+      stored: JSON.parse(localStorage.getItem(_DRAFT_KEY))
+    }));
+    assert.equal(snapshot.title, payload.session.fields.examTitle);
+    assert.equal(snapshot.mcq, !feedbackOnly);
+    assert.equal(snapshot.feedback, feedbackOnly);
+    assert.equal(snapshot.mcqCard, feedbackOnly ? "none" : "flex");
+    assert.equal(snapshot.feedbackCard, feedbackOnly ? "flex" : "none");
+    assert.equal(snapshot.record.questions.length, feedbackOnly ? 0 : 3);
+    assert.equal(snapshot.record.feedback?.totalComments ?? 0, feedbackOnly ? 1 : 0);
+    if (feedbackOnly) {
+      assert.equal(snapshot.mcqReport, "");
+      assert.match(snapshot.feedbackReport, /Birch question comment/);
+    } else {
+      assert.match(snapshot.mcqReport, /Synthetic MCQ exam Cedar/);
+      assert.equal(snapshot.feedbackReport, "");
+    }
+    const nextBackup = JSON.parse(await fs.readFile(await saveDownload(page, () => exportPortableSession(), ".json"), "utf8"));
+    for (const draft of [snapshot.stored, nextBackup.session]) {
+      assert.equal(draft.G.students.length, feedbackOnly ? 0 : 6);
+      assert.equal(draft.FB?.parsed.length ?? 0, feedbackOnly ? 1 : 0);
+      assert.doesNotMatch(JSON.stringify(draft), feedbackOnly ? /Cedar/ : /Birch/);
+    }
+  }
+
+  const quotaFailure = await page.evaluate(data => {
+    const original = Storage.prototype.setItem;
+    const saved = localStorage.getItem(_DRAFT_KEY);
+    const priorReport = document.getElementById("feedback-report").firstElementChild;
+    let errorMessage = "";
+    try {
+      Storage.prototype.setItem = function(key, value) {
+        if (key === _DRAFT_KEY) throw new DOMException("Draft storage is full", "QuotaExceededError");
+        return original.call(this, key, value);
+      };
+      importPortableSessionObject(data);
+    } catch (error) {
+      errorMessage = error.message;
+    } finally {
+      Storage.prototype.setItem = original;
+    }
+    return {
+      errorMessage,
+      draftPreserved: localStorage.getItem(_DRAFT_KEY) === saved,
+      reportPreserved: document.getElementById("feedback-report").firstElementChild === priorReport,
+      title: document.getElementById("exam-title").value
+    };
+  }, mcqOnly);
+  assert.match(quotaFailure.errorMessage, /Draft storage is full/);
+  assert.ok(quotaFailure.draftPreserved && quotaFailure.reportPreserved);
+  assert.equal(quotaFailure.title, fbOnly.session.fields.examTitle);
 
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(alerts, []);
