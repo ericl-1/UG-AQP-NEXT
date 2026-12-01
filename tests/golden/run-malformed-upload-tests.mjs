@@ -449,6 +449,80 @@ try {
     await page.close();
   }
 
+  // Check workbook uploads with an ordinary Q1, a footer-like surname, and
+  // a middle item marked Unscored in both source files.
+  {
+    const page = await loadPair(baseResults, baseKey);
+    const [results, key] = await Promise.all([fs.readFile(baseResults), fs.readFile(baseKey)]);
+    const variants = await page.evaluate(({results, key}) => {
+      function edit(bytes, change) {
+        const workbook = XLSX.read(new Uint8Array(bytes), {type: "array"});
+        const name = workbook.SheetNames[0];
+        const rows = XLSX.utils.sheet_to_json(workbook.Sheets[name], {header: 1, defval: ""});
+        change(rows);
+        workbook.Sheets[name] = XLSX.utils.aoa_to_sheet(rows);
+        return Array.from(new Uint8Array(XLSX.write(workbook, {bookType: "xlsx", type: "array"})));
+      }
+      function retainQ1(rows) {
+        rows[1][7] = "Which option matches the synthetic example?";
+        rows.slice(3).filter(row => row[1]).forEach(row => {row[8] = "1_0 Option A";});
+      }
+      function markMiddleUnscored(rows) {
+        rows.slice(3).filter(row => row[1]).forEach(row => {row[13] = ""; row[14] = "Unscored";});
+      }
+      return {
+        ordinaryResults: edit(results, rows => {retainQ1(rows); rows[3][2] = "Sum"; rows.push(["Total", "", "", "", 120]);}),
+        ordinaryKey: edit(key, retainQ1),
+        unscoredResults: edit(results, markMiddleUnscored),
+        unscoredKey: edit(key, markMiddleUnscored),
+      };
+    }, {results: [...results], key: [...key]});
+    async function uploadVariant(selector, name) {
+      await page.setInputFiles(selector, {name: name + ".xlsx", mimeType: mime[".xlsx"], buffer: Buffer.from(variants[name])});
+      await page.waitForFunction(({selector, name}) => {
+        const id = selector === "#fi-main" ? "feedback-main" : "feedback-key";
+        return document.querySelector(selector).files[0]?.name === name + ".xlsx" &&
+          (id === "feedback-main" ? G._qmResultsMeta : G._qmKeyMeta) !== null;
+      }, {selector, name});
+    }
+
+    await uploadVariant("#fi-main", "ordinaryResults");
+    await uploadVariant("#fi-key", "ordinaryKey");
+    assert.deepEqual(await page.evaluate(() => ({
+      disclosure: G._hasDisclosure,
+      count: G.nQ,
+      students: G.students.length,
+      firstName: G.students[0].last,
+      blockers: qmUploadBlockers(),
+    })), {disclosure: false, count: 13, students: 40, firstName: "Sum", blockers: []});
+
+    await uploadVariant("#fi-main", "unscoredResults");
+    assert.ok((await state(page)).blockers.some(message => /Question count mismatch/.test(message)));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await uploadVariant("#fi-key", "unscoredKey");
+      const current = await page.evaluate(() => ({
+        labels: G.qLabels,
+        ids: G.elentraIds,
+        answerCount: G.students[0].outcomes.length,
+        scoreCount: G.students[0].qmScores.length,
+        keys: G.key.length,
+        blockers: qmUploadBlockers(),
+      }));
+      assert.deepEqual(current.labels, Array.from({length: 12}, (_, i) => "Question " + (i + 2)).filter(label => label !== "Question 4"));
+      assert.deepEqual(current.ids, Array.from({length: 12}, (_, i) => "900" + String(i + 2).padStart(3, "0") + "/" + (i + 1)).filter(id => id !== "900004/3"));
+      assert.equal(current.answerCount, 11);
+      assert.equal(current.scoreCount, 11);
+      assert.equal(current.keys, 11);
+      assert.deepEqual(current.blockers, []);
+    }
+    await upload(page, "#fi-key", baseKey);
+    assert.equal((await state(page)).nQ, 11);
+    assert.ok((await state(page)).blockers.some(message => /Question count mismatch/.test(message)));
+    await upload(page, "#fi-main", baseResults);
+    assert.deepEqual((await state(page)).blockers, []);
+    await page.close();
+  }
+
   // Scantron receives the same blocking integrity gate as QuestionMark.
   {
     const validScantron = [

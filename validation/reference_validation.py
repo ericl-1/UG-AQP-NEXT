@@ -94,19 +94,27 @@ def load_fixture_data(results_path: Path | None = None, key_path: Path | None = 
         questions.append(QuestionColumn(q_number, score_col, outcome_col, label, wording, id_match.group(1) if id_match else ""))
 
     data_rows = []
+    identity_columns = [i for i, header in enumerate(headers) if header in {"special 1", "special 2", "special 4", "special 5"}]
     for row in results_rows[3:]:
-        first_cells = {str(value).strip().lower() for value in row[:6] if str(value).strip()}
-        if first_cells.intersection({"filter", "status", "total", "average", "sum", "count", "subtotal"}):
+        filled = [i for i, value in enumerate(row) if str(value).strip()]
+        if not filled:
             continue
-        if any(str(value).strip() for value in row):
-            data_rows.append(row)
+        label_column = filled[0]
+        footer_label = str(row[label_column]).strip().lower().removesuffix(":")
+        has_identity = any(i != label_column and str(row[i]).strip() for i in identity_columns)
+        has_response = any(parse_outcome(row[q.outcome_col]) for q in questions)
+        if footer_label in {"filter", "status", "total", "average", "sum", "count", "subtotal"} and not (has_identity or has_response):
+            continue
+        data_rows.append(row)
 
-    disclosure = False
-    q1 = next((q for q in questions if q.number == 1), None)
-    if q1:
-        q1_scores = [int(float(row[q1.score_col] or 0)) for row in data_rows]
-        sample = next((str(row[q1.outcome_col]).lower() for row in data_rows if str(row[q1.outcome_col]).strip()), "")
-        disclosure = (sum(q1_scores) / len(q1_scores) > 0.95) or any(token in sample for token in ("yes", "agree", "1_0"))
+    disclosure = any(
+        q.number == 1 and re.search(
+            r"^(?:non[- ]?disclosure(?: agreement)?|disclosure agreement|academic integrity (?:agreement|declaration|disclosure)|consent (?:statement|agreement))(?:$|[\s:–—-])",
+            re.sub(r"<[^>]*>|(?:Question\s+)?ID:\s*\d+(?:/\d+)?", " ", q.wording, flags=re.I).strip(),
+            flags=re.I,
+        )
+        for q in questions
+    )
 
     analyzed_questions = []
     for question in questions:
