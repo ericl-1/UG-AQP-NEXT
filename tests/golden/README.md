@@ -63,7 +63,7 @@ npm run test:audit-demo-readiness
 npm run test:accessibility
 ```
 
-The runner uses the installed Google Chrome application, starts a temporary localhost server, and closes both when finished. It does not upload fixture data. `xlsx.full.min.js` is a local copy of SheetJS 0.18.5, matching the version loaded by AQP, so file parsing does not depend on internet access after setup.
+The runner uses the installed Google Chrome application, starts a temporary localhost server, and closes both when finished. It does not upload fixture data. The runners use the spreadsheet and ZIP libraries shipped in `assets/vendor/`. Keep this folder alongside `index.html` when copying AQP. The exceptions/report suite blocks off-site requests during workbook imports, chart generation, and Word downloads. Run `npm run test:exceptions-reports -- --file` to repeat that suite by opening the HTML file directly.
 
 ## Files
 
@@ -80,7 +80,7 @@ The runner uses the installed Google Chrome application, starts a temporary loca
 - `build-fixtures.mjs`: deterministic workbook generator
 - `build-malformed-fixtures.mjs`: deterministic malformed-workbook generator
 - `build-edge-fixtures.mjs`: deterministic missing-response, single-language, and small-sample workbook generator
-- `jszip.min.js`: local JSZip copy used to inspect generated Word packages without a network dependency
+- `../../assets/vendor/jszip.min.js`: bundled JSZip used to inspect generated Word packages
 
 ## Updating the golden result
 

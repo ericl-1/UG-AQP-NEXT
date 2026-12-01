@@ -40,9 +40,6 @@ try {
     page.on("dialog", async dialog => { alerts.push(dialog.message()); await dialog.dismiss(); });
     page.on("pageerror", error => { throw error; });
     await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "domcontentloaded" });
-    if (!(await page.evaluate(() => typeof window.XLSX !== "undefined"))) {
-      await page.addScriptTag({ path: path.join(projectRoot, "tests", "golden", "xlsx.full.min.js") });
-    }
     await page.evaluate(({ dif, streamStats, title }) => {
       localStorage.clear();
       G_ANALYSIS_TYPE = "mcq";

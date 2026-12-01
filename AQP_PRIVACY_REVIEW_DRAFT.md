@@ -52,7 +52,7 @@ The browser session can temporarily hold names, identifiers, responses, course/s
 | Downloaded reports/backups copied outside approved storage | AQP explains that it cannot delete downloads | Define approved storage locations, encryption expectations, sharing restrictions, and disposal |
 | Identifiable or inappropriate text inside feedback/comments | Local processing; no automatic external transfer | Define reviewer responsibilities and whether redaction guidance is required |
 | Sensitive filenames retained in audit metadata | Supports reproducibility | Establish filename conventions or remove/transform filenames if institutional policy requires it |
-| Public CDN dependencies | No student data is intentionally transmitted to the libraries | IT must choose bundled, institution-hosted, or approved pinned dependencies and a Content Security Policy |
+| Third-party browser libraries | AQP ships pinned local copies of SheetJS and JSZip and blocks external connections through its page policy | Assign responsibility for reviewing and updating bundled dependencies |
 | No production authentication or role enforcement | Current sign-in is explicitly a preview | Define authorized roles and connect institutional authentication before multi-user deployment |
 | Browser/device compromise | Outside the application's direct control | Apply managed-device, browser-update, endpoint-protection, and access-control requirements |
 | Retention of reports and coordinator decisions | Manual downloads and local work | Define official record status, retention period, owner, approved repository, and destruction process |
@@ -69,13 +69,13 @@ The browser session can temporarily hold names, identifiers, responses, course/s
 7. Who approves privacy, security, records management, accessibility, and academic methodology?
 8. What authentication, authorization, inactivity timeout, and audit-log requirements apply at launch?
 9. What is the incident-response route if files or reports are sent to the wrong recipient or device?
-10. Must the application work fully offline, and may it use public CDNs in any institutional environment?
+10. Who will verify offline operation on approved institutional browsers?
 
 ## Recommended pre-launch actions
 
 1. Review this inventory with institutional privacy, information security, records management, accessibility, and the academic program owner.
 2. Decide the approved device and storage model before connecting authentication or collaboration.
-3. Bundle or institutionally host third-party dependencies if required by IT.
+3. Verify the bundled dependencies and the content security policy on the deployed build.
 4. Publish short user guidance covering authorized use, approved storage, shared workstations, downloaded files, and incident reporting.
 5. Run a privacy-safe user-acceptance exercise using demonstration data before any operational exam.
 6. Record decisions, owners, approval dates, and any required code changes in the final privacy assessment.

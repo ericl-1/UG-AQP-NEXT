@@ -30,9 +30,6 @@ try {
   const page = await browser.newPage();
   page.on("pageerror", error => { throw error; });
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "domcontentloaded" });
-  if (!(await page.evaluate(() => typeof window.XLSX !== "undefined"))) {
-    await page.addScriptTag({ path: path.join(projectRoot, "tests", "golden", "xlsx.full.min.js") });
-  }
   await page.waitForFunction(() => typeof window.XLSX !== "undefined");
 
   const actual = await page.evaluate(() => {

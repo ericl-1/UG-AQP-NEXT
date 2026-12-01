@@ -13,7 +13,7 @@ const server = http.createServer(async (req, res) => {
     const filename = path.resolve(projectRoot, relative);
     if (!filename.startsWith(projectRoot + path.sep)) throw new Error("outside project root");
     const body = await fs.readFile(filename);
-    res.writeHead(200, { "Content-Type": path.extname(filename) === ".html" ? "text/html" : "application/octet-stream" });
+    res.writeHead(200, { "Content-Type": ({ ".html": "text/html", ".js": "text/javascript" })[path.extname(filename)] || "application/octet-stream" });
     res.end(body);
   } catch {
     res.writeHead(404); res.end("Not found");

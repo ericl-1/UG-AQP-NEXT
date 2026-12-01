@@ -47,9 +47,6 @@ try {
   const alerts = [];
   page.on("dialog", async dialog => { alerts.push(dialog.message()); await dialog.dismiss(); });
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "domcontentloaded" });
-  if (!(await page.evaluate(() => typeof window.XLSX !== "undefined"))) {
-    await page.addScriptTag({ path: path.join(projectRoot, "tests", "golden", "xlsx.full.min.js") });
-  }
   await page.waitForFunction(() => typeof window.XLSX !== "undefined", null, { timeout: 30000 });
   await page.evaluate(() => {
     localStorage.clear();

@@ -56,9 +56,6 @@ try {
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("dialog", async dialog => { alerts.push(dialog.message()); await dialog.dismiss(); });
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "domcontentloaded" });
-  if (!(await page.evaluate(() => typeof JSZip !== "undefined"))) {
-    await page.addScriptTag({ path: path.join(projectRoot, "tests", "golden", "jszip.min.js") });
-  }
   await page.evaluate(() => { localStorage.clear(); loadDemonstrationSession(true); });
   await page.waitForFunction(() => G._lastN === 180 && G.mcq?.length === 70 && FB.ready === true);
 
