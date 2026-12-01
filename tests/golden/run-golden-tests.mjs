@@ -36,9 +36,6 @@ try {
   page.on("dialog", async dialog => { alerts.push(dialog.message()); await dialog.dismiss(); });
   page.on("pageerror", err => { throw err; });
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "domcontentloaded" });
-  if (!(await page.evaluate(() => typeof window.XLSX !== "undefined"))) {
-    await page.addScriptTag({ path: path.join(projectRoot, "tests", "golden", "xlsx.full.min.js") });
-  }
   await page.waitForFunction(() => typeof window.XLSX !== "undefined", null, { timeout: 30000 });
 
   await page.evaluate(() => {
@@ -59,40 +56,27 @@ try {
   await page.setInputFiles("#combined-fb-file-input", path.join(fixtureDir, "golden_feedback.xlsx"));
   await page.waitForFunction(() => FB.parsed && FB.parsed.length > 0);
 
-  const fixtureConsistency = await page.evaluate(async ({ resultsUrl, keyUrl }) => {
-    async function readRows(url) {
-      const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
-      const wb = XLSX.read(bytes, { type: "array" });
-      return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" });
-    }
-    const resultsRows = await readRows(resultsUrl);
-    const keyRows = await readRows(keyUrl);
-    const resultWording = resultsRows[1].filter(Boolean);
-    const keyWording = keyRows[1].filter(Boolean);
-    const scoredResultWording = resultWording.filter(v => /Question ID:/i.test(String(v)));
-    return {
-      scoredItemsWithVersionedIds: scoredResultWording.length,
-      allIdsIncludePositiveVersion: scoredResultWording.every(v => /Question ID:\s*\d+\/[1-9]\d*/i.test(String(v))),
-      wordingRowsMatch: JSON.stringify(resultsRows[1]) === JSON.stringify(keyRows[1]),
-      scoredWordingMatches: JSON.stringify(resultWording) === JSON.stringify(keyWording),
-    };
-  }, {
-    resultsUrl: `http://127.0.0.1:${port}/outputs/aqp-golden-suite/golden_qm_results.xlsx`,
-    keyUrl: `http://127.0.0.1:${port}/outputs/aqp-golden-suite/golden_answer_key.xlsx`,
-  });
-
-  const csvParity = await page.evaluate(async ({ resultsUrl, keyUrl }) => {
-    async function formats(url) {
-      const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
-      const wb = XLSX.read(bytes, { type: "array" });
+  const { fixtureConsistency, csvParity } = await page.evaluate(async () => {
+    async function formats(inputId) {
+      const file = document.getElementById(inputId).files[0];
+      const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
       const ws = wb.Sheets[wb.SheetNames[0]];
       return {
         workbook: XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" }),
         csv: parseCSVToRows(XLSX.utils.sheet_to_csv(ws)),
       };
     }
-    const results = await formats(resultsUrl);
-    const key = await formats(keyUrl);
+    const [results, key] = await Promise.all([formats("fi-main"), formats("fi-key")]);
+    const resultWording = results.workbook[1].filter(Boolean);
+    const keyWording = key.workbook[1].filter(Boolean);
+    const scoredResultWording = resultWording.filter(v => /Question ID:/i.test(String(v)));
+    const fixtureConsistency = {
+      scoredItemsWithVersionedIds: scoredResultWording.length,
+      allIdsIncludePositiveVersion: scoredResultWording.every(v => /Question ID:\s*\d+\/[1-9]\d*/i.test(String(v))),
+      wordingRowsMatch: JSON.stringify(results.workbook[1]) === JSON.stringify(key.workbook[1]),
+      scoredWordingMatches: JSON.stringify(resultWording) === JSON.stringify(keyWording),
+    };
+
     const resultSnapshot = () => JSON.stringify({
       nQ: G.nQ,
       students: G.students.map(student => ({ id: student.id, outcomes: student.outcomes, scores: student.qmScores })),
@@ -105,10 +89,7 @@ try {
     const csvResults = resultSnapshot();
     parseKey(null, key.csv, true);
     const csvKey = JSON.stringify(G.key);
-    return { results: csvResults === workbookResults, key: csvKey === workbookKey };
-  }, {
-    resultsUrl: `http://127.0.0.1:${port}/outputs/aqp-golden-suite/golden_qm_results.xlsx`,
-    keyUrl: `http://127.0.0.1:${port}/outputs/aqp-golden-suite/golden_answer_key.xlsx`,
+    return { fixtureConsistency, csvParity: { results: csvResults === workbookResults, key: csvKey === workbookKey } };
   });
   assert.deepEqual(csvParity, { results: true, key: true }, "CSV and workbook rows must parse identically for the golden fixtures");
 

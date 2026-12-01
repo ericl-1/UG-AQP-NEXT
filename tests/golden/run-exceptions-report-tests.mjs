@@ -4,7 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -37,8 +37,11 @@ const server = http.createServer(async (req, res) => {
     res.end("Not found");
   }
 });
-await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-const { port } = server.address();
+const directFile = process.argv.includes("--file");
+if (!directFile) await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+const entry = directFile
+  ? pathToFileURL(path.join(projectRoot, "index.html"))
+  : new URL(`http://127.0.0.1:${server.address().port}/index.html`);
 
 function closeEnough(actual, expected, tolerance, label) {
   assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: expected ${expected}, received ${actual}`);
@@ -181,13 +184,20 @@ try {
   const pageErrors = [];
   page.on("dialog", async dialog => { alerts.push(dialog.message()); await dialog.dismiss(); });
   page.on("pageerror", error => pageErrors.push(error.message));
-  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "domcontentloaded" });
-  if (!(await page.evaluate(() => typeof XLSX !== "undefined"))) {
-    await page.addScriptTag({ path: path.join(projectRoot, "tests", "golden", "xlsx.full.min.js") });
-  }
-  if (!(await page.evaluate(() => typeof JSZip !== "undefined"))) {
-    await page.addScriptTag({ path: path.join(projectRoot, "tests", "golden", "jszip.min.js") });
-  }
+  const externalRequests = [];
+  await page.context().route(/^https?:/, route => {
+    const url = new URL(route.request().url());
+    if (url.origin === entry.origin) return route.continue();
+    externalRequests.push(url.origin);
+    return route.abort();
+  });
+  const blockedResources = [];
+  await page.exposeFunction("recordCspViolation", directive => blockedResources.push(directive));
+  await page.addInitScript(() => document.addEventListener("securitypolicyviolation", event => {
+    window.recordCspViolation(event.effectiveDirective);
+  }));
+  await page.goto(entry.href, { waitUntil: "load" });
+  assert.deepEqual(await page.evaluate(() => [window.XLSX?.version, window.JSZip?.version]), ["0.20.3", "3.10.1"]);
   await page.waitForFunction(() => typeof XLSX !== "undefined" && typeof JSZip !== "undefined");
 
   await page.evaluate(() => {
@@ -567,8 +577,6 @@ try {
   assert.equal(portableRestored.backupCardVisible, true);
 
   await page.reload({ waitUntil: "domcontentloaded" });
-  if (!(await page.evaluate(() => typeof XLSX !== "undefined"))) await page.addScriptTag({ path: path.join(projectRoot, "tests", "golden", "xlsx.full.min.js") });
-  if (!(await page.evaluate(() => typeof JSZip !== "undefined"))) await page.addScriptTag({ path: path.join(projectRoot, "tests", "golden", "jszip.min.js") });
   await page.evaluate(() => resumeSession());
   await page.waitForFunction(() => G._lastN === 40 && G.mcq?.length === 12);
   const restored = await page.evaluate(() => ({
@@ -782,11 +790,13 @@ try {
     }
   }, workbookData);
 
+  assert.deepEqual(externalRequests, [], "AQP attempted an external request");
+  assert.deepEqual(blockedResources, [], "CSP blocked an application resource");
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(alerts, []);
   console.log(`PASS: exceptions, Near Threshold persistence, portable session round-trip, HTML previews, CSV, JSON, Word reports, and all three analysis modes validated.`);
   console.log(`Generated report files: ${outputDir}`);
 } finally {
   if (browser) await browser.close();
-  await new Promise(resolve => server.close(resolve));
+  if (server.listening) await new Promise(resolve => server.close(resolve));
 }

@@ -41,9 +41,6 @@ try {
     page.on("pageerror", error => browserErrors.push(error.message));
     page.on("console", msg => { if (msg.type() === "error") browserErrors.push(msg.text()); });
     await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "domcontentloaded" });
-    if (!(await page.evaluate(() => typeof window.XLSX !== "undefined"))) {
-      await page.addScriptTag({ path: path.join(projectRoot, "tests", "golden", "xlsx.full.min.js") });
-    }
     await page.evaluate(() => {
       localStorage.clear();
       G_ANALYSIS_TYPE = "mcq";

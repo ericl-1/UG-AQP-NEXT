@@ -189,18 +189,9 @@ Keep the convenient single-file deployment, but maintain the source as separate 
 
 A build process can combine the tested modules into one release HTML file. This will make code review, unit testing, and regression diagnosis substantially safer.
 
-#### 11. Remove or formally manage CDN dependencies
+#### 11. Bundle browser dependencies
 
-The current file loads third-party libraries and icon assets from public CDNs. This means the application is not fully offline even though processing is client-side.
-
-Evaluate one of these deployment models:
-
-1. Bundle the dependencies into the generated HTML.
-2. Host version-pinned copies on an approved institutional origin.
-3. Store local files beside the HTML artifact.
-4. At minimum, add Subresource Integrity hashes, version pinning, and an appropriate Content Security Policy.
-
-The choice should be made with institutional IT because fully embedding the libraries will substantially increase the HTML file size.
+AQP ships pinned SheetJS and JSZip files in `assets/vendor/` and uses installed fonts. Copy the folder alongside `index.html` for local use or hosting. The page sets `connect-src 'none'`. Dependency versions, release links, and checksums are recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 #### 12. Version the structured export schemas (completed for backups in build `20260927-03` and Analysis records in build `20260929-01`)
 
