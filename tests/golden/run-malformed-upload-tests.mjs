@@ -533,6 +533,11 @@ try {
     ].join("\n");
     const cases = [
       ["valid", validScantron, null],
+      ["blank final response with MASTER padding", [
+        "E\tMASTER\tAnswer Key\t\t1\t2\t3\t\t",
+        "E\tS001\tStudent One\t\t1\t2\t",
+        "F\tS002\tStudent Two\t\t2\t2\t3\t\t",
+      ].join("\r\n"), null],
       ["missing MASTER marker", validScantron.replace("MASTER", "KEY"), /MASTER answer-key row/i],
       ["invalid embedded key", validScantron.replace("\t1\t2\t3\n", "\t1\t6\t3\n"), /MASTER answer-key value/i],
       ["missing interior key entry", validScantron.replace("\t1\t2\t3\n", "\t1\t\t3\n"), /MASTER answer-key value/i],
@@ -549,6 +554,10 @@ try {
         parseScantronResults(scantronText);
         const beforeConfirm = {
           blockers: scantronUploadBlockers(),
+          questions: G.nQ,
+          firstStudentScores: G.students[0]?.scores,
+          firstStudentOutcomes: G.students[0]?.outcomes,
+          trailingResponses: scantronEnsureUploadValidation().trailingResponses,
           confirmDisabled: !!document.getElementById("sc-confirm-data")?.disabled,
           runDisabled: !!document.getElementById("btn-run")?.disabled,
           preview: document.getElementById("scantron-preview")?.innerText || "",
@@ -560,6 +569,12 @@ try {
         assert.deepEqual(actual.blockers, [], name);
         assert.equal(actual.confirmDisabled, false, name);
         assert.equal(actual.confirmed, true, name);
+        if (name === "blank final response with MASTER padding") {
+          assert.equal(actual.questions, 3);
+          assert.deepEqual(actual.firstStudentScores, [1, 1, 0]);
+          assert.deepEqual(actual.firstStudentOutcomes, ["a", "b", ""]);
+          assert.equal(actual.trailingResponses, null);
+        }
       } else {
         assert.ok(actual.blockers.some(message => blockerPattern.test(message)), `${name}: ${actual.blockers.join(" | ")}`);
         assert.equal(actual.confirmDisabled, true, name);
@@ -693,8 +708,12 @@ try {
       setStreamStatisticsEnabled(true);
     });
     const bilingual = [master, students[0].replace(/^E/, "med 2202"),
-      students[1].replace(/^F/, "MED26 02"), "MED260\tS003\tStudent Three\t\t1\t1"].join("\n");
+      students[1].replace(/^F/, "MED26 02"), "\tS003\tStudent Three\t\t1\t1"].join("\n");
     await uploadScantron("bilingual.txt", bilingual);
+    assert.deepEqual(await page.evaluate(() => {
+      const student = G.students.find(student => student.id === "S003");
+      return { courseCode: student.courseCode, outcomes: student.outcomes };
+    }), { courseCode: "", outcomes: ["a", "a"] });
     const assign = page.locator("#assign-language-streams");
     assert.equal(await confirm.isDisabled(), true);
     await assign.click();
