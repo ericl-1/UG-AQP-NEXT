@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
@@ -738,6 +739,89 @@ try {
     assert.match(await scantronDiagnostics.innerText(), /reset-diagnostics\.txt/);
     assert.match(await scantronDiagnostics.innerText(), /Duplicate student ID.*S001/i);
     await assertStartOverClearsDiagnostics(page, 1);
+    await page.close();
+  }
+
+  // Exercise the actual drop and picker handlers, controlling read completion
+  // so the newer selection always finishes first.
+  {
+    const page = await loadPair(baseResults, baseKey);
+    await page.evaluate(() => {
+      const read = File.prototype.arrayBuffer;
+      const held = new Map();
+      window.holdUpload = name => {
+        let release, fail;
+        const gate = new Promise((resolve, reject) => { release = resolve; fail = reject; });
+        held.set(name, gate);
+        return { release, fail };
+      };
+      File.prototype.arrayBuffer = async function() {
+        if (held.has(this.name)) await held.get(this.name);
+        return read.call(this);
+      };
+      const load = window.loadSourceUpload;
+      window.loadSourceUpload = (...args) => (window.lastUpload = load(...args));
+      window.dropFile = (zone, file) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(file);
+        document.getElementById(zone).dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+        return window.lastUpload;
+      };
+    });
+    const failed = await page.evaluate(async () => {
+      confirmParsePreview("qm");
+      const confirmedBefore = G_MCQ_CONFIRMED;
+      const held = holdUpload("unreadable.xlsx");
+      const reading = dropFile("ua-key", new File(["unreadable"], "unreadable.xlsx"));
+      const pending = { keys: G.key.length, confirmed: G_MCQ_CONFIRMED, audit: !!G._sourceFiles.answerKey,
+        runnable: !document.getElementById("btn-run").disabled };
+      held.fail(new Error("Synthetic read failure"));
+      await reading;
+      return { confirmedBefore, pending, blockers: qmUploadBlockers(), students: G.students.length,
+        diagnosticFile: _dbgStore["feedback-key"].filename, confirmedAfter: confirmParsePreview("qm") };
+    });
+    assert.deepEqual(failed, { confirmedBefore: true, pending: { keys: 0, confirmed: false, audit: false, runnable: false },
+      blockers: ["Synthetic read failure"], students: 40, diagnosticFile: "unreadable.xlsx", confirmedAfter: false });
+
+    await page.setInputFiles("#fi-key", baseKey);
+    await page.evaluate(() => window.lastUpload);
+    assert.equal(await page.evaluate(() => { confirmParsePreview("qm"); return G_MCQ_CONFIRMED; }), true);
+
+    const markers = ["Question 2: First file comment.", "Question 3: Second file comment."];
+    const books = await page.evaluate(comments => comments.map(comment => {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Assessment", "Comments Ss"], ["Exam", comment]]), "Feedback");
+      return Array.from(new Uint8Array(XLSX.write(wb, {type:"array", bookType:"xlsx"})));
+    }), markers);
+    await page.evaluate(bytes => {
+      G_ANALYSIS_TYPE = "both";
+      window.oldFeedback = holdUpload("first.xlsx");
+      window.firstRead = dropFile("combined-fb-upload-zone", new File([Uint8Array.from(bytes)], "first.xlsx"));
+    }, books[0]);
+    await page.setInputFiles("#combined-fb-file-input", { name: "second.xlsx", mimeType: mime[".xlsx"], buffer: Buffer.from(books[1]) });
+    const winner = await page.evaluate(async () => {
+      await window.lastUpload;
+      oldFeedback.release();
+      await window.firstRead;
+      return { raw: FB.raw, filename: document.getElementById("combined-fb-upload-label").textContent,
+        audit: G._sourceFiles.feedback.name, hash: G._sourceFiles.feedback.sha256 };
+    });
+    assert.deepEqual(winner, { raw: [markers[1]], filename: "second.xlsx", audit: "second.xlsx",
+      hash: createHash("sha256").update(Buffer.from(books[1])).digest("hex") });
+
+    const alerts = [];
+    page.on("dialog", async dialog => { alerts.push(dialog.message()); await dialog.dismiss(); });
+    const rejected = await page.evaluate(async bytes => {
+      const held = holdUpload("late.xlsx");
+      const reading = dropFile("fb-upload-zone", new File([Uint8Array.from(bytes)], "late.xlsx"));
+      await dropFile("fb-upload-zone", new File([new Uint8Array(FEEDBACK_FILE_MAX_BYTES + 1)], "oversized.xlsx"));
+      held.release();
+      await reading;
+      return { count: FB.raw.length, metadata: !!G._sourceFiles.feedback, ready: FB.ready,
+        runDisabled: document.getElementById("btn-fb-run").disabled };
+    }, books[0]);
+    assert.deepEqual(rejected, { count: 0, metadata: false, ready: false, runDisabled: true });
+    assert.ok(alerts.some(message => message.includes("25 MB")));
     await page.close();
   }
 

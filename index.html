@@ -1487,7 +1487,7 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
         </div>
         <div id="results-upload-expand">
         <div id="ua-main" role="button" tabindex="0" aria-label="Upload results file" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('fi-main').click()}" onclick="document.getElementById(&quot;fi-main&quot;).click()"
-          ondragover="event.preventDefault();this.style.borderColor='var(--c-accent)';this.style.background='var(--c-accent-tint)'" ondragleave="this.style.borderColor='';this.style.background=''" ondrop="this.style.borderColor='';this.style.background='';handleDrop(event,'fi-main',parseResults)"
+          ondragover="event.preventDefault();this.style.borderColor='var(--c-accent)';this.style.background='var(--c-accent-tint)'" ondragleave="this.style.borderColor='';this.style.background=''" ondrop="handleUploadDrop(event,'results')"
           class="upload-row-item">
           <div id="ua-main-icon" style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;flex-shrink:0">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
@@ -1498,7 +1498,7 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
           </div>
           <div class="add-pill">+ Add</div>
         </div>
-        <input type="file" id="fi-main" aria-label="Results file upload" accept=".xlsx,.xls,.csv">
+        <input type="file" id="fi-main" onclick="this.value=''" aria-label="Results file upload" accept=".xlsx,.xls,.csv">
         <div style="margin-top:8px;text-align:center">
           <a href="#" onclick="downloadTemplate('results');return false;" id="btn-tpl-main" style="font-size:11.5px;color:var(--c-muted);text-decoration:none;border-bottom:1px dashed var(--c-border)">Don't have a file? Download template</a>
         </div>
@@ -1527,7 +1527,7 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
         </div>
         <div id="key-upload-expand">
         <div id="ua-key" role="button" tabindex="0" aria-label="Upload answer key file" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('fi-key').click()}" onclick="document.getElementById('fi-key').click()"
-          ondragover="event.preventDefault();this.style.borderColor='var(--c-accent)';this.style.background='var(--c-accent-tint)'" ondragleave="this.style.borderColor='';this.style.background=''" ondrop="this.style.borderColor='';this.style.background='';handleDrop(event,'fi-key',parseKey)"
+          ondragover="event.preventDefault();this.style.borderColor='var(--c-accent)';this.style.background='var(--c-accent-tint)'" ondragleave="this.style.borderColor='';this.style.background=''" ondrop="handleUploadDrop(event,'answerKey')"
           class="upload-row-item">
           <div style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:20px">&#128273;</div>
           <div style="flex:1;min-width:0">
@@ -1536,7 +1536,7 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
           </div>
           <div class="add-pill">+ Add</div>
         </div>
-        <input type="file" id="fi-key" aria-label="Answer key file upload" accept=".xlsx,.xls,.csv">
+        <input type="file" id="fi-key" onclick="this.value=''" aria-label="Answer key file upload" accept=".xlsx,.xls,.csv">
         <div style="margin-top:8px;text-align:center">
           <a href="#" onclick="downloadTemplate('key');return false;" style="font-size:11.5px;color:var(--c-muted);text-decoration:none;border-bottom:1px dashed var(--c-border)">Don't have a file? Download template</a>
         </div>
@@ -1615,7 +1615,7 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
       </div>
       <div class="section-body" style="padding:14px 16px">
         <div id="fb-upload-zone" class="upload-row-item" role="button" tabindex="0" aria-label="Upload student feedback file" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('fb-file-input').click()}" onclick="document.getElementById('fb-file-input').click()"
-          ondragover="event.preventDefault();this.style.borderColor='var(--c-accent)';this.style.background='var(--c-accent-tint)'" ondragleave="this.style.borderColor='';this.style.background=''" ondrop="handleFeedbackDrop(event)">
+          ondragover="event.preventDefault();this.style.borderColor='var(--c-accent)';this.style.background='var(--c-accent-tint)'" ondragleave="this.style.borderColor='';this.style.background=''" ondrop="handleUploadDrop(event,'feedback')">
           <div style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;flex-shrink:0">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>
           </div>
@@ -1625,7 +1625,7 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
           </div>
           <div id="fb-upload-valid" class="add-pill">+ Add</div>
         </div>
-        <input type="file" id="fb-file-input" aria-label="Student feedback file upload" accept=".xlsx,.xls" style="display:none" onchange="handleFeedbackUpload(this)">
+        <input type="file" id="fb-file-input" onclick="this.value=''" aria-label="Student feedback file upload" accept=".xlsx,.xls" style="display:none" onchange="loadSourceUpload('feedback',this.files[0])">
         <div id="fb-parse-info" style="display:none;margin-top:10px"></div>
       </div>
     </div>
@@ -1679,7 +1679,7 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
           onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('combined-fb-file-input').click()}"
           ondragover="event.preventDefault();this.style.borderColor='var(--c-accent)';this.style.background='var(--c-accent-tint)'"
           ondragleave="this.style.borderColor='';this.style.background=''"
-          ondrop="this.style.borderColor='';this.style.background='';handleFeedbackDrop(event)">
+          ondrop="handleUploadDrop(event,'feedback')">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>
           <div style="flex:1;min-width:0">
             <div class="upload-label" id="combined-fb-upload-label">Drop file here or click to browse</div>
@@ -1687,7 +1687,7 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
           </div>
           <div class="add-pill" id="combined-fb-upload-pill">+ Add</div>
         </div>
-        <input type="file" id="combined-fb-file-input" accept=".xlsx,.xls" style="display:none" onchange="handleFeedbackUpload(this)">
+        <input type="file" id="combined-fb-file-input" onclick="this.value=''" accept=".xlsx,.xls" style="display:none" onchange="loadSourceUpload('feedback',this.files[0])">
         <div id="combined-fb-parse-info" style="display:none;margin-top:10px"></div>
         <div style="margin-top:14px" id="combined-qcount-wrap">
           <div id="combined-fb-qcount-editable">
@@ -2702,7 +2702,6 @@ function setUploadRowLoaded(rowId, loaded) {
   var collapsedId = isMain ? 'results-card-collapsed' : 'key-card-collapsed';
   var titleId     = isMain ? 'results-collapse-title' : 'key-collapse-title';
   var detailId    = isMain ? 'results-collapse-detail' : 'key-collapse-detail';
-  var inputId     = isMain ? 'fi-main' : 'fi-key';
 
   var expandEl    = document.getElementById(expandId);
   var collapsedEl = document.getElementById(collapsedId);
@@ -2713,8 +2712,7 @@ function setUploadRowLoaded(rowId, loaded) {
 
   if (loaded && collapsedEl) {
     // Populate collapsed row
-    var inp   = document.getElementById(inputId);
-    var fname = isMain && G_SOURCE === 'scantron' ? G._sourceFiles.results?.name || '' : inp && inp.files && inp.files[0] ? inp.files[0].name : '';
+    var fname = sourceUploadName(isMain ? 'results' : 'answerKey');
     var titleEl  = document.getElementById(titleId);
     var detailEl = document.getElementById(detailId);
     if (titleEl)  titleEl.textContent  = isMain ? (G_SOURCE === 'scantron' ? 'Scantron file loaded' : 'Results loaded') : 'Answer key loaded';
@@ -2760,11 +2758,9 @@ function showFeedback(id, type, lines, dbgText, loaded, findings) {
   var s=styles[type]||styles.warn;
   var fileLoaded=loaded ?? (type!=='err');
   findings=findings||[];
-  var inputId = id === 'feedback-main' ? 'fi-main' : id === 'feedback-key' ? 'fi-key' : null;
   var rowId   = id === 'feedback-main' ? 'ua-main' : id === 'feedback-key' ? 'ua-key' : null;
   if (rowId) setUploadRowLoaded(rowId,fileLoaded);
-  var filename=inputId?document.getElementById(inputId)?.files?.[0]?.name:'';
-  if(id==='feedback-main'&&G_SOURCE==='scantron')filename=G._sourceFiles?.results?.name||filename;
+  var filename=rowId ? sourceUploadName(id === 'feedback-main' ? 'results' : 'answerKey') : '';
   _dbgStore[id] = { type: type, lines: lines, dbgText: dbgText||'', filename: filename, findings: findings };
   var detailLink = dbgText || findings.length || lines.length>2
     ? ' <button type="button" class="upload-details-link" aria-haspopup="dialog" aria-controls="diag-modal" onclick="openDiagnosticsModal(\''+id+'\',this)">See details</button>'
@@ -3714,6 +3710,12 @@ function setSource(src) {
   G._uploadValidation = null;
   G.students = []; G.key = []; G.nQ = 0;
   G._reconciliation = null;
+  if (G._uploadSelections) {
+    delete G._uploadSelections.results;
+    delete G._uploadSelections.answerKey;
+  }
+  G._qmResultsMeta = null;
+  G._qmKeyMeta = null;
   delete G._sourceFiles.results;
   delete G._sourceFiles.answerKey;
   document.getElementById('fi-main').value = '';
@@ -3944,71 +3946,141 @@ function esRecordFeedback() {
 }
 
 // ── File I/O ──────────────────────────────────────────────────────────────
-function captureSourceFileMetadata(kind, file) {
+function sourceUploadName(kind) {
+  return G._uploadSelections?.[kind]?.name || G._sourceFiles?.[kind]?.name || '';
+}
+
+function handleUploadDrop(event, kind) {
+  event.preventDefault();
+  event.currentTarget.style.borderColor = '';
+  event.currentTarget.style.background = '';
+  var file = event.dataTransfer.files[0];
   if (!file) return;
-  if (!G._sourceFiles) G._sourceFiles = {};
-  var meta = {
-    role: kind,
-    name: file.name || '',
-    sizeBytes: Number(file.size) || 0,
-    lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null,
-    sha256: null,
-    hashStatus: 'pending'
-  };
-  G._sourceFiles[kind] = meta;
-  function hashBytes(buffer) {
-    if (!(window.crypto && window.crypto.subtle)) {
-      meta.hashStatus = 'unavailable';
-      return;
-    }
-    window.crypto.subtle.digest('SHA-256', buffer).then(function(hash) {
-      meta.sha256 = Array.from(new Uint8Array(hash)).map(function(b){ return b.toString(16).padStart(2, '0'); }).join('');
-      meta.hashStatus = 'complete';
-      if (G._sourceFiles[kind] === meta) saveSession();
-    }).catch(function() { meta.hashStatus = 'unavailable'; });
-  }
-  if (typeof file.arrayBuffer === 'function') {
-    file.arrayBuffer().then(hashBytes).catch(function(){ meta.hashStatus = 'unavailable'; });
-  } else {
-    var reader = new FileReader();
-    reader.onload = function(){ hashBytes(reader.result); };
-    reader.onerror = function(){ meta.hashStatus = 'unavailable'; };
-    reader.readAsArrayBuffer(file);
-  }
+  event.currentTarget.parentElement.querySelector('input[type="file"]').value = '';
+  loadSourceUpload(kind, file);
 }
 
 document.getElementById('fi-main').addEventListener('change', function(e) {
-  if (e.target.files[0]) {
-    if (G_SOURCE === 'scantron') { uploadScantronFile(e.target.files[0]); return; }
-    captureSourceFileMetadata('results', e.target.files[0]);
-    G._streamValidationPending = !!G._lastN;
-    G_MCQ_CONFIRMED = false;
-    G._reconciliationConfirmation=null;
-    G.students=[]; G.nQ=0; G.qLabels=[]; G.qStatus=[]; G.elentraIds=[]; G._qmResultsMeta=null;
-    qmResetUploadValidation('results');
-    var validation = scantronResetUploadValidation();
-    checkRunReady();
-    readFile(e.target.files[0], function(err, rows, text, isCsv) {
-    if (G._scantronValidation !== validation) return;
-    if (err) { showFeedback('feedback-main','err',[err]); return; }
-    parseResults(text, rows, isCsv);
-  }, false); }
+  loadSourceUpload('results', e.target.files[0]);
 });
 document.getElementById('fi-key').addEventListener('change', function(e) {
-  if (e.target.files[0]) {
-    captureSourceFileMetadata('answerKey', e.target.files[0]);
-    G_MCQ_CONFIRMED = false;
-    G._reconciliationConfirmation=null;
-    G.key=[]; G._qmKeyMeta=null;
-    qmResetUploadValidation('key');
-    var keyUpload = G._sourceFiles.answerKey;
-    checkRunReady();
-    readFile(e.target.files[0], function(err, rows, text, isCsv) {
-    if (G_SOURCE !== 'qm' || G._sourceFiles.answerKey !== keyUpload) return;
-    if (err) { showFeedback('feedback-key','err',[err]); return; }
-    parseKey(text, rows, isCsv);
-  }, true); }
+  loadSourceUpload('answerKey', e.target.files[0]);
 });
+
+function resetMcqUpload(kind, scantron) {
+  var results = kind === 'results';
+  G_MCQ_CONFIRMED = false;
+  G._reconciliationConfirmation = null;
+  G._streamValidationPending = !!G._lastN;
+  markDirty();
+  if (results) {
+    G.students = []; G.nQ = 0; G.qLabels = []; G.qStatus = []; G.elentraIds = [];
+    G._qmResultsMeta = null;
+    G._hasDisclosure = false;
+    G._hasStream = false;
+    G._reconciliation = null;
+  }
+  if (!results || scantron) {
+    G.key = [];
+    G._qmKeyMeta = null;
+    if (G._reconciliation) {
+      G._reconciliation.keyDetected = 0;
+      G._reconciliation.keyUnscored = 0;
+    }
+  }
+  var feedbackId = results ? 'feedback-main' : 'feedback-key';
+  delete _dbgStore[feedbackId];
+  var feedback = document.getElementById(feedbackId);
+  feedback.replaceChildren();
+  feedback.style.display = 'none';
+  setUploadRowLoaded(results ? 'ua-main' : 'ua-key', false);
+  if (scantron) {
+    scantronResetUploadValidation().reading = true;
+    var preview = document.getElementById('scantron-preview');
+    preview.replaceChildren();
+    preview.style.display = 'none';
+    document.querySelector('#ua-main .upload-label').textContent = 'Click to upload Scantron file';
+  } else {
+    qmResetUploadValidation(results ? 'results' : 'key');
+    qmCompareUploads(results ? 'results' : 'key');
+    updateQMPreview();
+  }
+  checkRunReady();
+}
+
+async function loadSourceUpload(kind, file) {
+  if (!file) return;
+  var feedback = kind === 'feedback';
+  var scantron = !feedback && G_SOURCE === 'scantron';
+  var key = kind === 'answerKey';
+  if (scantron && key) return;
+  // Each selection gets its own identity, even when the same file is selected twice.
+  var meta = {role:kind, name:file.name, sizeBytes:file.size,
+    lastModified:file.lastModified ? new Date(file.lastModified).toISOString() : null,
+    sha256:null, hashStatus:'pending'};
+  if (!G._uploadSelections) G._uploadSelections = {};
+  G._uploadSelections[kind] = meta;
+  delete G._sourceFiles[kind];
+  if (feedback) resetFeedbackUploadState();
+  else resetMcqUpload(kind, scantron);
+
+  try {
+    if (feedback && file.size > FEEDBACK_FILE_MAX_BYTES) throw new Error('The feedback workbook is larger than the supported 25 MB limit.');
+    if (scantron && !/\.txt$/i.test(file.name)) throw new Error('Select a Scantron export (.txt).');
+    var permittedExtension = feedback ? /\.xlsx?$/i : /\.(xlsx?|csv)$/i;
+    if (!scantron && !permittedExtension.test(file.name)) {
+      throw new Error(feedback ? 'Select a QuestionMark feedback workbook (.xlsx or .xls).' : 'Select a QuestionMark Excel or CSV export.');
+    }
+    var bytes = await file.arrayBuffer();
+    if (G._uploadSelections?.[kind] !== meta) return;
+    if (feedback) {
+      parseFeedbackUpload(file, bytes);
+    } else if (scantron) {
+      parseScantronResults(decodeUploadText(bytes));
+      if (!G.students.length) return;
+    } else {
+      var csv = /\.csv$/i.test(file.name);
+      var rows = csv ? parseCSVToRows(decodeUploadText(bytes)) : readQuestionMarkSheet(bytes, key);
+      if (key) parseKey(null, rows, csv);
+      else parseResults(null, rows, csv);
+      if (key ? !G.key.length : !G.students.length) {
+        var part = key ? 'key' : 'results';
+        var diagnostic = _dbgStore[key ? 'feedback-key' : 'feedback-main'];
+        if (!qmEnsureUploadValidation()[part+'Blockers'].length && diagnostic?.type === 'err') {
+          qmAddUploadIssue(part, 'blocker', diagnostic.lines[0]);
+        }
+        checkRunReady();
+        return;
+      }
+    }
+  } catch (error) {
+    if (G._uploadSelections?.[kind] !== meta) return;
+    var message = error.message || 'The browser could not read the selected file.';
+    if (feedback) {
+      resetFeedbackUploadState();
+      alert('Could not read the feedback file.\n\nWhat happened: ' + message + '\n\nWhat to do: Select the original QuestionMark feedback export and try again.');
+    } else if (scantron) {
+      resetMcqUpload(kind, true);
+      rejectScantronUpload(message);
+    } else {
+      resetMcqUpload(kind, false);
+      qmAddUploadIssue(key ? 'key' : 'results', 'blocker', message);
+      showFeedback(key ? 'feedback-key' : 'feedback-main', 'err', [message, 'Select the file again.']);
+      checkRunReady();
+    }
+    return;
+  }
+
+  G._sourceFiles[kind] = meta;
+  if (!window.crypto?.subtle) { meta.hashStatus = 'unavailable'; return; }
+  try {
+    var digest = await window.crypto.subtle.digest('SHA-256', bytes);
+    if (G._sourceFiles[kind] !== meta) return;
+    meta.sha256 = Array.from(new Uint8Array(digest), function(b){ return b.toString(16).padStart(2, '0'); }).join('');
+    meta.hashStatus = 'complete';
+    saveSession();
+  } catch (error) { meta.hashStatus = 'unavailable'; }
+}
 // ── Outcome normalization ─────────────────────────────────────────────────
 // ══════════════════════════════════════════════════════════════════════════
 // QM RAW PARSER — Single format, clean implementation
@@ -4064,55 +4136,17 @@ function parseCSVToRows(text) {
   return rows;
 }
 
-function readFile(f, cb, preferKeySheet) {
-  var ext = f.name.split('.').pop().toLowerCase();
-  if (ext === 'xlsx' || ext === 'xls') {
-    var r = new FileReader();
-    r.onload = function(e) {
-      try {
-        var wb = XLSX.read(e.target.result, {type:'array'});
-        var sheetName = wb.SheetNames[0];
-        if (preferKeySheet && wb.SheetNames.length > 1) {
-          for (var si = 0; si < wb.SheetNames.length; si++) {
-            if (/answer.?key|^key$|^answers$/i.test(wb.SheetNames[si])) {
-              sheetName = wb.SheetNames[si]; break;
-            }
-          }
-        }
-        var ws = wb.Sheets[sheetName];
-        var rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
-        cb(null, rows);
-      } catch(err) {
-        cb('Could not read the Excel file: ' + err.message, null);
-      }
-    };
-    r.readAsArrayBuffer(f);
-  } else if (ext === 'csv') {
-    var r = new FileReader();
-    r.onload = function(e) {
-      try {
-        var rows = parseCSVToRows(e.target.result);
-        if (rows.length < 4) { cb('CSV file appears too short — expected at least 4 rows.', null); return; }
-        cb(null, rows, null, true); // true = isCsv flag
-      } catch(err) {
-        cb('Could not parse CSV file: ' + err.message, null);
-      }
-    };
-    r.readAsText(f);
-  } else if (ext === 'txt') {
-    var r = new FileReader();
-    r.onload = function(e) {
-      try {
-        cb(null, null, e.target.result, false); // pass raw text, no rows, not csv
-      } catch(err) {
-        cb('Could not read the text file: ' + err.message, null);
-      }
-    };
-    r.onerror = function() { cb('Could not read the text file. Select the file again.', null); };
-    r.readAsText(f);
-  } else {
-    cb('Unsupported file type. Please upload an .xlsx, .csv, or .txt file.', null);
-  }
+function decodeUploadText(bytes) {
+  var bom = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+  var encoding = bom[0] === 255 && bom[1] === 254 ? 'utf-16le' :
+    bom[0] === 254 && bom[1] === 255 ? 'utf-16be' : 'utf-8';
+  return new TextDecoder(encoding).decode(bytes);
+}
+
+function readQuestionMarkSheet(bytes, key) {
+  var wb = XLSX.read(bytes, {type:'array'});
+  var keySheet = key && wb.SheetNames.find(function(name){ return /answer.?key|^key$|^answers$/i.test(name); });
+  return XLSX.utils.sheet_to_json(wb.Sheets[keySheet || wb.SheetNames[0]], {header:1, defval:''});
 }
 
 // ── Outcome parser ────────────────────────────────────────────────────────
@@ -4195,34 +4229,6 @@ function scantronValidationMessage() {
   if (validation.blockers.length) return 'Correct Scantron upload errors';
   if (validation.trailingResponses && !validation.trailingResponses.acknowledged) return 'Confirm the Scantron exam length';
   return '';
-}
-
-function uploadScantronFile(file) {
-  captureSourceFileMetadata('results', file);
-  var validation = scantronResetUploadValidation();
-  validation.reading = true;
-  G_MCQ_CONFIRMED = false;
-  G._reconciliationConfirmation = null;
-  markDirty();
-  G.students = []; G.key = []; G.nQ = 0;
-  var preview = document.getElementById('scantron-preview');
-  var uploadLabel = document.querySelector('#ua-main .upload-label');
-  if (uploadLabel) uploadLabel.textContent = 'Click to upload Scantron file';
-  preview.innerHTML = '';
-  preview.style.display = 'none';
-  setUploadRowLoaded('ua-main', false);
-  document.getElementById('feedback-main').style.display = 'none';
-  checkRunReady();
-
-  if (!/\.txt$/i.test(file.name)) {
-    rejectScantronUpload('Select a Scantron export (.txt).');
-    return;
-  }
-  readFile(file, function(error, rows, text) {
-    if (G_SOURCE !== 'scantron' || G._scantronValidation !== validation) return;
-    if (error) { rejectScantronUpload(error); return; }
-    parseScantronResults(text);
-  }, false);
 }
 
 function rejectScantronUpload(message, guidance) {
@@ -5211,9 +5217,8 @@ function renderAnalysisReconciliation(source,previewHtml) {
       '</section>';
   }
 
-  var sourceFiles=G._sourceFiles||{};
-  var resultName=isScantron?sourceFiles.results?.name:document.getElementById('fi-main').files[0]?.name||sourceFiles.results?.name;
-  var keyName=document.getElementById('fi-key').files[0]?.name||sourceFiles.answerKey?.name;
+  var resultName=sourceUploadName('results');
+  var keyName=sourceUploadName('answerKey');
   var files=[[isScantron?'Scantron export':'Results file',resultName]];
   if(!isScantron)files.push(['Answer key',keyName]);
   var fileList=files.filter(function(file){return file[1];}).map(function(file){
@@ -6077,34 +6082,6 @@ function revalidateScantron() {
 
 
 // ── End Scantron parser ───────────────────────────────────────────────────
-
-// ── Drag & drop handler ───────────────────────────────────────────────────
-function handleDrop(event, inputId, parseFn) {
-  event.preventDefault();
-  var files = event.dataTransfer.files;
-  if (!files || !files.length) return;
-  var file = files[0];
-  var isKey = inputId === 'fi-key';
-  try {
-    var dt = new DataTransfer();
-    dt.items.add(file);
-    document.getElementById(inputId).files = dt.files;
-  } catch(e) {}
-  if (!isKey && G_SOURCE === 'scantron') { uploadScantronFile(file); return; }
-  var validation = qmEnsureUploadValidation();
-  if (!isKey && G._lastN) {
-    G._streamValidationPending = true;
-    G_MCQ_CONFIRMED = false;
-    G._reconciliationConfirmation = null;
-    checkRunReady();
-  }
-  readFile(file, function(err, rows, text, isCsv) {
-    if (G_SOURCE !== 'qm' || G._uploadValidation !== validation) return;
-    if (err) { showFeedback(isKey ? 'feedback-key' : 'feedback-main', 'err', [err]); return; }
-    parseFn(text, rows, isCsv);
-  }, isKey);
-}
-
 
 // ── Analysis ──────────────────────────────────────────────────────────────
 // ── Pre-exception stats — second pass with no exclusions or alt keys ──────────
@@ -14022,10 +13999,6 @@ updateStreamFields();
     streamSettingsChanged(true);
   });
 });
-// File re-upload marks dirty (if analysis already run)
-document.getElementById('fi-main').addEventListener('change', function(){ if(G._lastN) markDirty(); });
-document.getElementById('fi-key').addEventListener('change',  function(){ if(G._lastN) markDirty(); });
-
 // ── FEEDBACK MODULE ───────────────────────────────────────────────────────
 
 // Switch between MCQ Analysis and Student Feedback setup tabs
@@ -14425,7 +14398,7 @@ function fbSetManualMaxQ(val) {
 }
 
 // The ceiling is snapshotted once, at the moment a file is actually parsed
-// (fbMaxQSnapshot, called from handleFeedbackUpload) — that's also when the
+// (fbMaxQSnapshot, called from parseFeedbackUpload) — that's also when the
 // automatic parser layers consult effectiveMaxQ() to auto-attribute comments.
 // If the count field changes AFTER a file's already been parsed, the existing
 // parse silently keeps using whatever ceiling was in effect at upload time.
@@ -14723,26 +14696,6 @@ function fbRefreshQCountField() {
   fbCheckQCountStale();
 }
 
-function handleFeedbackDrop(event) {
-  event.preventDefault();
-  var zone = document.getElementById('fb-upload-zone');
-  if (zone) { zone.style.borderColor=''; zone.style.background=''; }
-  var files = event.dataTransfer.files;
-  if (!files || !files.length) return;
-  var file = files[0];
-  // Use the correct file input depending on mode
-  var inputId = (typeof G_ANALYSIS_TYPE !== 'undefined' && G_ANALYSIS_TYPE === 'both')
-    ? 'combined-fb-file-input' : 'fb-file-input';
-  var input = document.getElementById(inputId);
-  if (!input) input = document.getElementById('fb-file-input');
-  try {
-    var dt = new DataTransfer();
-    dt.items.add(file);
-    input.files = dt.files;
-  } catch(e) {}
-  handleFeedbackUpload(input);
-}
-
 // Locate the feedback table without assuming that it is on the first sheet or
 // that the comment text is always in column B. QuestionMark exports seen to date
 // use labels such as "Comments Ss", "Comments", or "Student comments".
@@ -14859,6 +14812,12 @@ function selectFeedbackWorkbookLayout(candidates) {
 }
 
 function resetFeedbackUploadState() {
+  ExamSession.hasFeedback = false;
+  ExamSession.lastFeedbackAt = null;
+  ExamSession.nFeedbackComments = 0;
+  ['fb-toolbar-host','fb-results-content','feedback-report'].forEach(function(id) {
+    document.getElementById(id)?.replaceChildren();
+  });
   FB.raw=[];
   FB.parsed=[];
   FB.pending=[];
@@ -14892,82 +14851,57 @@ function resetFeedbackUploadState() {
   checkRunReady();
 }
 
-function handleFeedbackUpload(input) {
-  var file = input.files[0];
-  if (!file) return;
-  resetFeedbackUploadState();
-  if (file.size > FEEDBACK_FILE_MAX_BYTES) {
-    alert('Could not read the feedback file.\n\nWhat happened: The feedback workbook is larger than the supported 25 MB limit.\n\nWhat to do: Export only the QuestionMark feedback results and try again.');
-    return;
+function parseFeedbackUpload(file, data) {
+  var wb   = XLSX.read(data, {type:'array'});
+  validateFeedbackWorkbookBounds(file, wb);
+  var layout = selectFeedbackWorkbookLayout(feedbackWorkbookLayoutCandidates(wb));
+  if (!layout) throw new Error('A recognizable feedback-comment column was not found.');
+  var rows = layout.rows;
+  var dataStart = layout.dataStart;
+  var commentCol = layout.commentCol;
+  var rawComments = [];
+  for (var r = dataStart; r < rows.length; r++) {
+    var val = rows[r] ? String(rows[r][commentCol] || '').trim() : '';
+    // Skip filter/status footer rows
+    if (['any status','filter','status',''].indexOf(val.toLowerCase()) !== -1) continue;
+    if (val.length > 0) rawComments.push(val);
   }
-  captureSourceFileMetadata('feedback', file);
-  var upload = G._sourceFiles.feedback;
-  var reader = new FileReader();
-  reader.onload = function(e) {
-    if (G._sourceFiles.feedback !== upload) return;
-    try {
-      var data = new Uint8Array(e.target.result);
-      var wb   = XLSX.read(data, {type:'array'});
-      validateFeedbackWorkbookBounds(file, wb);
-      var layout = selectFeedbackWorkbookLayout(feedbackWorkbookLayoutCandidates(wb));
-      if (!layout) throw new Error('A recognizable feedback-comment column was not found.');
-      var rows = layout.rows;
-      var dataStart = layout.dataStart;
-      var commentCol = layout.commentCol;
-      var rawComments = [];
-      for (var r = dataStart; r < rows.length; r++) {
-        var val = rows[r] ? String(rows[r][commentCol] || '').trim() : '';
-        // Skip filter/status footer rows
-        if (['any status','filter','status',''].indexOf(val.toLowerCase()) !== -1) continue;
-        if (val.length > 0) rawComments.push(val);
-      }
-      var total = rawComments.filter(function(comment){ return comment && comment.trim().length >= 3; }).length;
-      if (total === 0) throw new Error('No substantive feedback comments were found in the detected comment column.');
-      FB.raw = rawComments;
-      fbMaxQSnapshot();
-      fbCheckQCountStale();
-      FB.parsed = parseComments(rawComments);
-      FB.ready = false;
-      // Use filtered count — substantive comments only (length >= 3)
-      var autoCount = FB.parsed.filter(function(p){ return p.status === 'auto'; }).length;
-      var pendCount = FB.parsed.filter(function(p){ return p.status === 'pending'; }).length;
-      // Update upload zone UI
-      var zone = document.getElementById('fb-upload-zone');
-      var lbl  = document.getElementById('fb-upload-label');
-      var hint = document.getElementById('fb-upload-hint');
-      var valid= document.getElementById('fb-upload-valid');
-      var info = document.getElementById('fb-parse-info');
-      if (zone) zone.classList.add('ur-loaded');
-      if (lbl)  lbl.textContent = file.name;
-      if (hint) hint.textContent = total + ' substantive comments · "' + layout.sheetName + '", column ' + feedbackColumnLabel(layout.commentCol);
-      if (valid) valid.textContent = '✓ Loaded';
-      // Hide the green info box — pre-flight panel carries this information
-      if (info) info.style.display = 'none';
-      // Also update combined feedback zone if in combined mode
-      if (typeof G_ANALYSIS_TYPE !== 'undefined' && G_ANALYSIS_TYPE === 'both') {
-        var czZone = document.getElementById('combined-fb-upload-zone');
-        var czLbl  = document.getElementById('combined-fb-upload-label');
-        var czPill = document.getElementById('combined-fb-upload-pill');
-        if (czZone) { czZone.classList.add('ur-loaded'); }
-        if (czLbl)  czLbl.textContent = file.name;
-        if (czPill) { czPill.textContent = '✓ Loaded'; czPill.style.borderStyle = 'solid'; czPill.style.borderColor = 'var(--s-ok)'; czPill.style.color = '#1b5e20'; czPill.style.background = '#e8f5eb'; }
-      }
-      // Enable run button; hide run hint — pre-flight panel replaces it
-      var btn = document.getElementById('btn-fb-run');
-      if (btn) { btn.disabled = false; btn.style.opacity = '1'; btn.style.cursor = 'pointer'; }
-      var runHint = document.getElementById('fb-run-hint');
-      if (runHint) runHint.style.display = 'none';
-      renderFbPreflightPanel();
-      srAnnounce('Feedback file loaded. ' + total + ' comments ready to parse.');
-    } catch(err) {
-      alert('Could not read the feedback file.\n\nWhat happened: ' + err.message + '\n\nWhat to do: Make sure the file is a QuestionMark feedback export (.xlsx) and has not been modified. Re-export from QuestionMark and try again.');
-    }
-  };
-  reader.onerror = function() {
-    if (G._sourceFiles.feedback !== upload) return;
-    alert('Could not read the feedback file.\n\nWhat happened: The browser could not read the selected file.\n\nWhat to do: Select the original QuestionMark feedback export and try again.');
-  };
-  reader.readAsArrayBuffer(file);
+  var total = rawComments.filter(function(comment){ return comment && comment.trim().length >= 3; }).length;
+  if (total === 0) throw new Error('No substantive feedback comments were found in the detected comment column.');
+  FB.raw = rawComments;
+  fbMaxQSnapshot();
+  fbCheckQCountStale();
+  FB.parsed = parseComments(rawComments);
+  FB.ready = false;
+  // Update upload zone UI
+  var zone = document.getElementById('fb-upload-zone');
+  var lbl  = document.getElementById('fb-upload-label');
+  var hint = document.getElementById('fb-upload-hint');
+  var valid= document.getElementById('fb-upload-valid');
+  var info = document.getElementById('fb-parse-info');
+  if (zone) zone.classList.add('ur-loaded');
+  if (lbl)  lbl.textContent = file.name;
+  if (hint) hint.textContent = total + ' substantive comments · "' + layout.sheetName + '", column ' + feedbackColumnLabel(layout.commentCol);
+  if (valid) valid.textContent = '✓ Loaded';
+  // Hide the green info box — pre-flight panel carries this information
+  if (info) info.style.display = 'none';
+  // Also update combined feedback zone if in combined mode
+  if (typeof G_ANALYSIS_TYPE !== 'undefined' && G_ANALYSIS_TYPE === 'both') {
+    var czZone = document.getElementById('combined-fb-upload-zone');
+    var czLbl  = document.getElementById('combined-fb-upload-label');
+    var czPill = document.getElementById('combined-fb-upload-pill');
+    if (czZone) { czZone.classList.add('ur-loaded'); }
+    if (czLbl)  czLbl.textContent = file.name;
+    if (czPill) { czPill.textContent = '✓ Loaded'; czPill.style.borderStyle = 'solid'; czPill.style.borderColor = 'var(--s-ok)'; czPill.style.color = '#1b5e20'; czPill.style.background = '#e8f5eb'; }
+  }
+  // Enable run button; hide run hint — pre-flight panel replaces it
+  var btn = document.getElementById('btn-fb-run');
+  if (btn) { btn.disabled = false; btn.style.opacity = '1'; btn.style.cursor = 'pointer'; }
+  var runHint = document.getElementById('fb-run-hint');
+  if (runHint) runHint.style.display = 'none';
+  renderFbPreflightPanel();
+  srAnnounce('Feedback file loaded. ' + total + ' comments ready to parse.');
+  checkRunReady();
 }
 
 function groupComments() {
