@@ -4891,9 +4891,10 @@ function parseScantronResults(text) {
   var lines = text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n');
   var dataRows = [];
   for (var i = 0; i < lines.length; i++) {
-    var line = lines[i].trim();
-    if (!line) continue;
-    var cols = line.split('\t').map(function(c){ return c.replace(/^"|"$/g,'').trim(); });
+    var line = lines[i];
+    if (!line.trim()) continue;
+    // Leading and trailing tabs can represent empty course and response fields.
+    var cols = line.split('\t').map(function(c){ return c.trim().replace(/^"|"$/g,'').trim(); });
     dataRows.push(cols);
   }
 
