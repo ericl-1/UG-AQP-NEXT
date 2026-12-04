@@ -529,11 +529,12 @@ try {
     const page = await loadPair(baseResults, baseKey);
     const [results, key] = await Promise.all([fs.readFile(baseResults), fs.readFile(baseKey)]);
     const variants = await page.evaluate(([results, key]) => {
-      function workbook(bytes, wording, scoreLast) {
+      function workbook(bytes, wording, scoreLast, q1Outcome) {
         const wb = XLSX.read(new Uint8Array(bytes), {type:"array"});
         const name = wb.SheetNames[0];
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, defval:""});
         rows[1][7] = wording + " Question ID: 990001/1";
+        if (q1Outcome) rows.slice(3).filter(row => row[1]).forEach(row => { row[8] = q1Outcome; });
         if (scoreLast) {
           rows[1][33] = "A scored final question. Question ID: 990014/1";
           rows.slice(3).filter(row => row[1]).forEach(row => { row[33] = 1; row[34] = "1_0 Option A"; });
@@ -542,9 +543,15 @@ try {
         return Array.from(new Uint8Array(XLSX.write(wb, {type:"array", bookType:"xlsx"})));
       }
       const explicit = "Please read and accept this Non-Disclosure Agreement.";
-      const ambiguous = "Please acknowledge these instructions.";
+      const french = "<p>EXAMEN · PARTIE A · MED 1000</p><h2>ACCORD DE NON-DILVULGATION</h2>";
+      const english = "EXAM · PART A · MED 1000\nNON-DISCLOSURE AGREEMENT";
+      const ambiguous = "Veuillez confirmer ces consignes.";
       return { explicitResults:workbook(results,explicit), explicitKey:workbook(key,explicit),
-        ambiguousResults:workbook(results,ambiguous), ambiguousKey:workbook(key,ambiguous),
+        frenchResults:workbook(results,french,false,"1_0 J’accepte"),
+        frenchKey:workbook(key,french.replace("DILVULGATION","DIVULGATION"),false,"1_0 J’accepte"),
+        englishResults:workbook(results,english), englishKey:workbook(key,english),
+        ambiguousResults:workbook(results,ambiguous,false,"1_0 J’accepte"),
+        ambiguousKey:workbook(key,ambiguous,false,"1_0 J’accepte"),
         scoredResults:workbook(results,explicit,true), scoredKey:workbook(key,explicit,true) };
     }, [[...results], [...key]]);
     async function uploadDisclosure(selector, kind, variant) {
@@ -560,6 +567,13 @@ try {
       input.value = value;
       input.dispatchEvent(new Event("change", {bubbles:true}));
     }, value);
+    for (const language of ["french","english"]) {
+      await uploadResults(language+"Results");
+      await uploadKey(language+"Key");
+      assert.match(await q1Summary.textContent(), /Q1.*Excluded as disclosure/);
+      assert.equal(await confirm.isEnabled(), true);
+      assert.deepEqual(await page.evaluate(() => [G.nQ,G.key.length]), [12,12]);
+    }
     await uploadResults("explicitResults");
     await uploadKey("explicitKey");
     assert.match(await q1Summary.textContent(), /Q1.*Excluded as disclosure/);
