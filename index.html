@@ -14756,8 +14756,6 @@ function feedbackWorkbookLayoutCandidates(wb) {
     var ws = wb.Sheets[sheetName];
     if (!ws) return;
     var rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
-    var footerStart = qmFilterFooterStart(rows,0);
-    if (footerStart<rows.length) rows=rows.slice(0,footerStart);
     var scanRows = Math.min(12, rows.length);
     for (var r = 0; r < scanRows; r++) {
       var row = rows[r] || [];
