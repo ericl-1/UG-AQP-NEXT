@@ -465,7 +465,7 @@ try {
         return Array.from(new Uint8Array(XLSX.write(workbook, {bookType: "xlsx", type: "array"})));
       }
       function retainQ1(rows) {
-        rows[1][7] = "Which option matches the synthetic example?";
+        rows[1][7] = "Which option best describes a non-disclosure agreement?";
         rows.slice(3).filter(row => row[1]).forEach(row => {row[8] = "1_0 Option A";});
       }
       function markMiddleUnscored(rows) {
@@ -521,6 +521,104 @@ try {
     assert.ok((await state(page)).blockers.some(message => /Question count mismatch/.test(message)));
     await upload(page, "#fi-main", baseResults);
     assert.deepEqual((await state(page)).blockers, []);
+    await page.close();
+  }
+
+  // Disclosure classification must drive validation, grades, and all report inputs.
+  {
+    const page = await loadPair(baseResults, baseKey);
+    const [results, key] = await Promise.all([fs.readFile(baseResults), fs.readFile(baseKey)]);
+    const variants = await page.evaluate(([results, key]) => {
+      function workbook(bytes, wording, scoreLast, q1Outcome) {
+        const wb = XLSX.read(new Uint8Array(bytes), {type:"array"});
+        const name = wb.SheetNames[0];
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, defval:""});
+        rows[1][7] = wording + " Question ID: 990001/1";
+        if (q1Outcome) rows.slice(3).filter(row => row[1]).forEach(row => { row[8] = q1Outcome; });
+        if (scoreLast) {
+          rows[1][33] = "A scored final question. Question ID: 990014/1";
+          rows.slice(3).filter(row => row[1]).forEach(row => { row[33] = 1; row[34] = "1_0 Option A"; });
+        }
+        wb.Sheets[name] = XLSX.utils.aoa_to_sheet(rows);
+        return Array.from(new Uint8Array(XLSX.write(wb, {type:"array", bookType:"xlsx"})));
+      }
+      const explicit = "Please read and accept this Non-Disclosure Agreement.";
+      const french = "<p>EXAMEN · PARTIE A · MED 1000</p><h2>ACCORD DE NON-DILVULGATION</h2>";
+      const english = "EXAM · PART A · MED 1000\nNON-DISCLOSURE AGREEMENT";
+      const ambiguous = "Veuillez confirmer ces consignes.";
+      return { explicitResults:workbook(results,explicit), explicitKey:workbook(key,explicit),
+        frenchResults:workbook(results,french,false,"1_0 J’accepte"),
+        frenchKey:workbook(key,french.replace("DILVULGATION","DIVULGATION"),false,"1_0 J’accepte"),
+        englishResults:workbook(results,english), englishKey:workbook(key,english),
+        ambiguousResults:workbook(results,ambiguous,false,"1_0 J’accepte"),
+        ambiguousKey:workbook(key,ambiguous,false,"1_0 J’accepte"),
+        scoredResults:workbook(results,explicit,true), scoredKey:workbook(key,explicit,true) };
+    }, [[...results], [...key]]);
+    async function uploadDisclosure(selector, kind, variant) {
+      await page.setInputFiles(selector, {name:variant+".xlsx", mimeType:mime[".xlsx"], buffer:Buffer.from(variants[variant])});
+      await page.waitForFunction(({kind, variant}) => G._sourceFiles[kind]?.name === variant+".xlsx", {kind, variant});
+    }
+    const uploadResults = variant => uploadDisclosure("#fi-main", "results", variant);
+    const uploadKey = variant => uploadDisclosure("#fi-key", "answerKey", variant);
+    const q1Summary = page.locator("#qm-disclosure-change");
+    const confirm = page.locator("#qm-confirm-data");
+    const choose = value => page.evaluate(value => {
+      const input = document.getElementById("qm-disclosure-decision");
+      input.value = value;
+      input.dispatchEvent(new Event("change", {bubbles:true}));
+    }, value);
+    for (const language of ["french","english"]) {
+      await uploadResults(language+"Results");
+      await uploadKey(language+"Key");
+      assert.match(await q1Summary.textContent(), /Q1.*Excluded as disclosure/);
+      assert.equal(await confirm.isEnabled(), true);
+      assert.deepEqual(await page.evaluate(() => [G.nQ,G.key.length]), [12,12]);
+    }
+    await uploadResults("explicitResults");
+    await uploadKey("explicitKey");
+    assert.match(await q1Summary.textContent(), /Q1.*Excluded as disclosure/);
+    assert.equal(await page.locator("#qm-key-preview [data-upload-question=\"1\"] span").first().textContent(), "Q2");
+    assert.match(await page.locator("#qm-preview").textContent(), /Q14 excluded because it is marked Unscored/);
+    assert.equal(await confirm.isEnabled(), true);
+    await choose("include");
+    assert.match(await q1Summary.textContent(), /Q1.*Included in scoring/);
+    assert.deepEqual(await page.evaluate(() => [G.nQ,G.key.length,G.qLabels[0]]), [13,13,"Question 1"]);
+    await uploadResults("ambiguousResults");
+    await uploadKey("ambiguousKey");
+    assert.match(await q1Summary.textContent(), /Decision required/);
+    assert.equal(await confirm.isDisabled(), true);
+    assert.equal(await page.evaluate(() => confirmParsePreview("qm")), false);
+    await choose("exclude");
+    assert.equal(await confirm.isEnabled(), true);
+    assert.deepEqual(await page.evaluate(() => {
+      const decisions=G._auditEvents.filter(event => event.type==="questionmark_disclosure_reviewed");
+      return decisions.map(event => event.details.decision);
+    }), ["include", "exclude"]);
+
+    await uploadResults("scoredResults");
+    assert.equal(await confirm.isDisabled(), true, "a result/key mismatch on the final question must block");
+    await uploadKey("scoredKey");
+    assert.doesNotMatch(await page.locator("#qm-preview").textContent(), /Q14 excluded/);
+    assert.deepEqual(await page.evaluate(() => [G.nQ,G.key.length,G.qLabels.at(-1)]), [13,13,"Question 14"]);
+
+    await uploadResults("explicitResults");
+    await uploadKey("explicitKey");
+    const analysis = await page.evaluate(() => {
+      confirmParsePreview("qm");
+      _runAnalysis();
+      renderDistractorReport("full");
+      return {
+        denominator:ExamSession.nQuestions,
+        average:Number(G._lastAvg.toFixed(2)),
+        mcq:G.mcq.map(question => question.q),
+        dif:G.dif.map(question => question.q),
+        distractor:buildDistractorReportData().questions.map(item => item.r.q),
+        disclosureIdInMcq:document.getElementById("mcq-report").textContent.includes("990001/1"),
+      };
+    });
+    const expected = Array.from({length:12}, (_, index) => "Question " + (index+2));
+    assert.deepEqual(analysis, {denominator:12, average:61.25, mcq:expected, dif:expected,
+      distractor:expected, disclosureIdInMcq:false});
     await page.close();
   }
 
