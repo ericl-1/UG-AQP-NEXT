@@ -4357,9 +4357,15 @@ function qmNoteMissingElentraIds(part, refs) {
 
 // ── Main results parser ───────────────────────────────────────────────────
 function qmDisclosureWording(wording) {
-  var label = '(?:non[- ]?disclosure(?: agreement)?|disclosure agreement|academic integrity (?:agreement|declaration|disclosure)|consent (?:statement|agreement))';
+  var lines = String(wording||'').replace(/<\/?(?:br|p|div|h[1-6]|li)\b[^>]*>/gi, '\n');
+  var agreement = '(?:non[- –—‑]?disclosure agreement|accord de non[- –—‑]?dil?vulgation)';
+  var heading = new RegExp('^'+agreement+'[\\s:.!?]*$', 'i');
+  // An export may put an exam-specific title above the disclosure heading.
+  if (lines.split(/[\r\n]+/).some(function(line){ return heading.test(qmCleanItemWording(line)); })) return true;
+
+  var label = '(?:'+agreement+'|non[- ]?disclosure|disclosure agreement|academic integrity (?:agreement|declaration|disclosure)|consent (?:statement|agreement))';
   var introduction = '(?:please )?(?:read(?: and (?:accept|acknowledge|agree to))?|accept|acknowledge|agree to) (?:(?:the |this )?(?:following )?)';
-  return new RegExp('^(?:'+introduction+')?'+label+'(?:$|[\\s:–—-]|[.!?]$)', 'i').test(qmCleanItemWording(wording));
+  return new RegExp('^(?:'+introduction+')?'+label+'(?:$|[\\s:–—-]|[.!?]$)', 'i').test(qmCleanItemWording(lines));
 }
 
 function qmQuestionNumberMap(rows) {
@@ -4401,7 +4407,7 @@ function qmQ1Evidence(rows, key) {
       disclosure: qmDisclosureWording(wording),
       unscored: outcomes.length>0 && outcomes.every(function(outcome){ return /unscored/i.test(outcome); }),
       consent: outcomes.some(function(outcome) {
-        return /^(?:\d+_\d+\s+)?(?:i\s+)?(?:agree|disagree)\s*[.!]?$/i.test(outcome);
+        return /^(?:\d+_\d+\s+)?(?:(?:i\s+)?(?:agree|disagree)|j['’]accepte|je (?:n['’]accepte pas|refuse|consens)|je suis d['’]accord|je ne suis pas d['’]accord)\s*[.!]?$/i.test(outcome);
       })
     };
   }
