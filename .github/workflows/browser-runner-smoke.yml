@@ -1,0 +1,40 @@
+name: AQP browser runner smoke test
+on:
+  push:
+    branches: [test/browser-runner-smoke]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install test dependencies
+        run: npm install --no-package-lock
+      - name: Start Chrome and navigate to a blank page
+        run: |
+          google-chrome --version
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { chromium } from 'playwright';
+          const browser = await chromium.launch({ channel: 'chrome', headless: true });
+          try {
+            const page = await browser.newPage();
+            await page.goto('about:blank');
+            assert.equal(page.url(), 'about:blank');
+            console.log('PASS: Chrome launched and opened a blank page.');
+          } finally {
+            await browser.close();
+          }
+          JS
+      - name: Run the AQP browser suites with checked-in synthetic fixtures
+        run: npm test
+      - name: Check direct-file import and report exports
+        if: success() || failure()
+        run: npm run test:exceptions-reports -- --file
