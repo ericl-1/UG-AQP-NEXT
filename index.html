@@ -3716,6 +3716,9 @@ function setSource(src) {
   }
   G._qmResultsMeta = null;
   G._qmKeyMeta = null;
+  G._qmResultsRows = G._qmKeyRows = null;
+  G._qmResultsQ1 = G._qmKeyQ1 = null;
+  G._qmDisclosure = G._qmDisclosureOverride = null;
   delete G._sourceFiles.results;
   delete G._sourceFiles.answerKey;
   document.getElementById('fi-main').value = '';
@@ -3976,6 +3979,7 @@ function resetMcqUpload(kind, scantron) {
   if (results) {
     G.students = []; G.nQ = 0; G.qLabels = []; G.qStatus = []; G.elentraIds = [];
     G._qmResultsMeta = null;
+    G._qmResultsRows = G._qmResultsQ1 = null;
     G._hasDisclosure = false;
     G._hasStream = false;
     G._reconciliation = null;
@@ -3983,11 +3987,13 @@ function resetMcqUpload(kind, scantron) {
   if (!results || scantron) {
     G.key = [];
     G._qmKeyMeta = null;
+    G._qmKeyRows = G._qmKeyQ1 = null;
     if (G._reconciliation) {
       G._reconciliation.keyDetected = 0;
       G._reconciliation.keyUnscored = 0;
     }
   }
+  G._qmDisclosure = G._qmDisclosureOverride = null;
   var feedbackId = results ? 'feedback-main' : 'feedback-key';
   delete _dbgStore[feedbackId];
   var feedback = document.getElementById(feedbackId);
@@ -4043,7 +4049,9 @@ async function loadSourceUpload(kind, file) {
       var rows = csv ? parseCSVToRows(decodeUploadText(bytes)) : readQuestionMarkSheet(bytes, key);
       if (key) parseKey(null, rows, csv);
       else parseResults(null, rows, csv);
-      if (key ? !G.key.length : !G.students.length) {
+      var resultsNeedQ1Review = G._qmResultsQ1 && G._reconciliation?.disclosureExcluded &&
+        G._reconciliation.resultsDetected===G._reconciliation.resultsUnscored.length+1;
+      if (key ? !G._qmKeyMeta : !G.students.length && !resultsNeedQ1Review) {
         var part = key ? 'key' : 'results';
         var diagnostic = _dbgStore[key ? 'feedback-key' : 'feedback-main'];
         if (!qmEnsureUploadValidation()[part+'Blockers'].length && diagnostic?.type === 'err') {
@@ -4370,7 +4378,150 @@ function qmNoteMissingElentraIds(part, refs) {
 
 // ── Main results parser ───────────────────────────────────────────────────
 function qmDisclosureWording(wording) {
-  return /^(?:non[- ]?disclosure(?: agreement)?|disclosure agreement|academic integrity (?:agreement|declaration|disclosure)|consent (?:statement|agreement))(?:$|[\s:–—-])/i.test(qmCleanItemWording(wording));
+  var lines = String(wording||'').replace(/<\/?(?:br|p|div|h[1-6]|li)\b[^>]*>/gi, '\n');
+  var agreement = '(?:non[- –—‑]?disclosure agreement|accord de non[- –—‑]?dil?vulgation)';
+  var heading = new RegExp('^'+agreement+'[\\s:.!?]*$', 'i');
+  // An export may put an exam-specific title above the disclosure heading.
+  if (lines.split(/[\r\n]+/).some(function(line){ return heading.test(qmCleanItemWording(line)); })) return true;
+
+  var label = '(?:'+agreement+'|non[- ]?disclosure|disclosure agreement|academic integrity (?:agreement|declaration|disclosure)|consent (?:statement|agreement))';
+  var introduction = '(?:please )?(?:read(?: and (?:accept|acknowledge|agree to))?|accept|acknowledge|agree to) (?:(?:the |this )?(?:following )?)';
+  return new RegExp('^(?:'+introduction+')?'+label+'(?:$|[\\s:–—-]|[.!?]$)', 'i').test(qmCleanItemWording(lines));
+}
+
+function qmQuestionNumberMap(rows) {
+  var numbers = {};
+  for (var i=0; i<2; i++) {
+    (rows[i]||[]).forEach(function(cell, col) {
+      var match = String(cell||'').match(/question\s*(\d+)/i);
+      if (match) numbers[col] = Number(match[1]);
+    });
+    if (Object.keys(numbers).length) break;
+  }
+  return numbers;
+}
+
+function qmQuestionNumber(numbers, col, index) {
+  return numbers[col] || numbers[col-1] || numbers[col+1] || index+1;
+}
+
+function qmQuestionWording(rows, col) {
+  var wording = rows[1]||[];
+  return wording[col] || wording[col-1] || wording[col+1] || '';
+}
+
+function qmQ1Evidence(rows, key) {
+  if (!rows || rows.length < 4) return null;
+  var headers = rows[2].map(function(cell){ return String(cell||'').trim().toLowerCase(); });
+  var numbers = qmQuestionNumberMap(rows);
+  var index = 0;
+  for (var col=0; col<headers.length-1; col++) {
+    if (headers[col]!=='score' || headers[col+1]!=='outcome') continue;
+    if (qmQuestionNumber(numbers,col,index++)!==1) continue;
+    var wording = qmQuestionWording(rows,col);
+    var outcomes = (key ? rows.slice(3,4) : rows.slice(3)).map(function(row) {
+      return String(row[col+1]||'').trim();
+    }).filter(Boolean);
+    return {
+      wording: qmCleanItemWording(wording),
+      displayWording: String(wording||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim(),
+      disclosure: qmDisclosureWording(wording),
+      unscored: outcomes.length>0 && outcomes.every(function(outcome){ return /unscored/i.test(outcome); }),
+      consent: outcomes.some(function(outcome) {
+        return /^(?:\d+_\d+\s+)?(?:(?:i\s+)?(?:agree|disagree)|j['’]accepte|je (?:n['’]accepte pas|refuse|consens)|je suis d['’]accord|je ne suis pas d['’]accord)\s*[.!]?$/i.test(outcome);
+      })
+    };
+  }
+  return null;
+}
+
+function qmResolveDisclosure() {
+  var results = G._qmResultsQ1, key = G._qmKeyQ1;
+  var explicit = results?.disclosure || key?.disclosure;
+  var disagreement = explicit && results?.wording && key?.wording && results.disclosure!==key.disclosure;
+  var canReview = !!(results && G._qmKeyRows && !results.unscored && !key?.unscored);
+  G._qmDisclosure = {
+    reviewable: canReview,
+    pending: canReview && G._qmDisclosureOverride == null && !!(disagreement || (!explicit && (results.consent || key?.consent))),
+    exclude: G._qmDisclosureOverride === 'exclude' || (G._qmDisclosureOverride == null && !!explicit && !disagreement)
+  };
+}
+
+function qmReparseResults() {
+  if (!G._qmResultsRows) return;
+  var previousLabels = G.qLabels.slice();
+  var assignments = new Map(G.students.filter(function(student){ return student.streamAssignment; }).map(function(student) {
+    return [student._sourceRow, student.streamAssignment];
+  }));
+  parseQmResults(G._qmResultsRows);
+  G.students.forEach(function(student) {
+    var stream = assignments.get(student._sourceRow);
+    if (stream) student.streamAssignment = stream;
+  });
+  if (previousLabels.length!==G.qLabels.length) qmReindexQuestionDecisions(previousLabels);
+}
+
+// Question Exceptions and review state use positions in the scored question list.
+function qmReindexQuestionDecisions(previousLabels) {
+  var positions = new Map(G.qLabels.map(function(label, index){ return [label, index]; }));
+  function reindex(entries, offset, transform) {
+    var updated = {};
+    Object.keys(entries||{}).forEach(function(key) {
+      var index = positions.get(previousLabels[Number(key)-offset]);
+      if (index!==undefined) updated[index+offset] = transform(entries[key], index+offset);
+    });
+    return updated;
+  }
+  var identity = function(entry){ return entry; };
+  G.exclusions = reindex(G.exclusions, 0, identity);
+  G._reviewedAt = reindex(G._reviewedAt, 1, identity);
+  _reviewState = reindex(_reviewState, 1, identity);
+  _ntIncluded = reindex(_ntIncluded, 1, function(entry, number) {
+    return entry?.r ? {...entry, r:{...entry.r, num:number}} : entry;
+  });
+}
+
+function parseResults(text, rows) {
+  if (G_SOURCE === 'scantron') { parseScantronResults(text); return; }
+  G._qmResultsRows = rows;
+  G._qmResultsQ1 = qmQ1Evidence(rows, false);
+  G._qmDisclosureOverride = null;
+  qmResolveDisclosure();
+  parseQmResults(rows);
+  if ((G.nQ || G._qmResultsQ1) && G._qmKeyRows) parseQmKey(G._qmKeyRows);
+}
+
+function parseKey(text, rows) {
+  if (!G.nQ && !G._qmResultsQ1) {
+    parseQmKey(rows);
+    return;
+  }
+  G._qmKeyRows = rows;
+  G._qmKeyQ1 = qmQ1Evidence(rows, true);
+  var excludedBefore = G._hasDisclosure;
+  G._qmDisclosureOverride = null;
+  qmResolveDisclosure();
+  if (G._qmResultsQ1 && !!excludedBefore!==G._qmDisclosure.exclude) qmReparseResults();
+  parseQmKey(rows);
+}
+
+function qmDisclosurePending() {
+  return !!G._qmDisclosure?.pending;
+}
+
+function setQmDisclosureDecision(value) {
+  if (G_SOURCE !== 'qm' || !G._qmDisclosure?.reviewable || (value!=='include' && value!=='exclude')) return;
+  if (value===G._qmDisclosureOverride) return;
+  G_MCQ_CONFIRMED = false;
+  G._reconciliationConfirmation = null;
+  G._streamValidationPending = true;
+  markDirty();
+  G._qmDisclosureOverride = value;
+  qmResolveDisclosure();
+  qmReparseResults();
+  parseQmKey(G._qmKeyRows);
+  recordAuditEvent('questionmark_disclosure_reviewed', {question:1, decision:value});
+  document.getElementById('qm-disclosure-change')?.focus();
 }
 
 function qmCompareUploads(part) {
@@ -4405,9 +4556,7 @@ function qmCompareUploads(part) {
   if(wording.length) block('Question wording differs between results and key for question'+(wording.length!==1?'s ':' ')+wording.join(', ')+'.');
 }
 
-function parseResults(text, xlsxRows, isCsv) {
-  // Route to separate Scantron parser — completely independent code path
-  if (G_SOURCE === 'scantron') { parseScantronResults(text); return; }
+function parseQmResults(xlsxRows) {
   G._legacyStreamMode = false;
   G._hasDisclosure = false;
   qmResetUploadValidation('results');
@@ -4510,39 +4659,15 @@ function parseResults(text, xlsxRows, isCsv) {
     qmAddUploadIssue('results','blocker','A question column is missing its matching Score or Outcome header. Check column'+(malformedQuestionHeaders.length!==1?'s ':' ')+malformedQuestionHeaders.join(', ')+'.');
   }
 
-  // Get question labels from rows[0] (SheetJS puts merged Q labels here)
-  // Map: scoreCol → question number
-  var qNumMap = {};
-  var r0 = rows[0].map(function(c){ return String(c||'').trim(); });
-  for (var i = 0; i < r0.length; i++) {
-    var qm = r0[i].match(/question\s*(\d+)/i);
-    if (qm) qNumMap[i] = parseInt(qm[1]);
-  }
-
-  // Also check rows[1] (wording row) for Q labels as fallback
-  if (Object.keys(qNumMap).length === 0) {
-    var r1 = rows[1].map(function(c){ return String(c||'').trim(); });
-    for (var i = 0; i < r1.length; i++) {
-      var qm = r1[i].match(/question\s*(\d+)/i);
-      if (qm) qNumMap[i] = parseInt(qm[1]);
-    }
-  }
-
+  var qNumMap = qmQuestionNumberMap(rows);
   var possibleDisclosureQuestions=[];
   var questions=qPairs.map(function(pair,index){
     var sc=pair.scoreCol;
-    var qNum=qNumMap[sc]||qNumMap[sc-1]||qNumMap[sc+1]||(index+1);
-    var wording=rows[1][sc]||rows[1][sc-1]||rows[1][sc+1]||'';
-    var labelled=qmDisclosureWording(wording);
-    if(labelled) possibleDisclosureQuestions.push(qNum);
-    var responseLooksLikeConsent=dataRows.some(function(row){
-      return /^\s*(?:\d+_\d+\s+)?(?:i\s+)?(?:agree|disagree)\s*[.!]?\s*$/i.test(row[pair.outcomeCol]||'');
-    });
-    if(qNum===1&&!labelled&&responseLooksLikeConsent) {
-      qmAddUploadIssue('results','warning','Question 1 has consent-like responses but no explicit disclosure wording. It remains included. Review Question 1 before confirming.');
-    }
-    return {qNum:qNum,scoreCol:sc,outcomeCol:pair.outcomeCol,disclosure:qNum===1&&labelled};
+    var qNum=qmQuestionNumber(qNumMap,sc,index);
+    if (qmDisclosureWording(qmQuestionWording(rows,sc))) possibleDisclosureQuestions.push(qNum);
+    return {qNum:qNum,scoreCol:sc,outcomeCol:pair.outcomeCol,disclosure:qNum===1&&G._qmDisclosure.exclude};
   });
+  G._reconciliation.lastQuestionNumber=questions[questions.length-1].qNum;
   var disclosureDetected=questions.some(function(question){return question.disclosure;});
   G._hasDisclosure=disclosureDetected;
   if(possibleDisclosureQuestions.length>1) {
@@ -4592,6 +4717,8 @@ function parseResults(text, xlsxRows, isCsv) {
   }
 
   if (questions.length === 0) {
+    G.students=[]; G.nQ=0; G.qLabels=[]; G.qStatus=[]; G.elentraIds=[]; G._qmResultsMeta=null;
+    qmAddUploadIssue('results','blocker','No scored questions remain after applying the disclosure and Unscored rules.');
     showFeedback('feedback-main','err',[
       'No scored questions found after excluding Disclosure and Unscored items.',
       'Check the QuestionMark export and its item settings.',
@@ -4731,7 +4858,7 @@ function parseResults(text, xlsxRows, isCsv) {
     'Total rows in file: '+dataRows.length+' data rows (after skipping timestamp, wording, and header rows).\n\n' +
     'QUESTIONS\n' +
     G.nQ+' questions included in analysis.\n' +
-    (G._hasDisclosure ? 'Q1: Disclosure item identified from the question wording and excluded.\n' : '') +
+    (G._hasDisclosure ? 'Q1 excluded from scoring as disclosure.\n' : '') +
     (skippedUnscoredResults > 0 ? skippedUnscoredResults+' question'+(skippedUnscoredResults!==1?'s':'')+' marked as Unscored in the results — excluded.\n' : '') +
     '\n' +
     'STUDENTS\n' +
@@ -4753,9 +4880,9 @@ function parseResults(text, xlsxRows, isCsv) {
 }
 
 // ── Key parser ────────────────────────────────────────────────────────────
-function parseKey(text, xlsxRows, isCsv) {
+function parseQmKey(xlsxRows) {
   qmResetUploadValidation('key');
-  if (!G.nQ) {
+  if (!G.nQ && !G._qmResultsQ1) {
     showFeedback('feedback-key','err',[
       'Please upload the results file first.',
       'The answer key cannot be validated until the results file has been successfully loaded.'
@@ -4812,20 +4939,7 @@ function parseKey(text, xlsxRows, isCsv) {
     qmAddUploadIssue('key','blocker','An answer-key question is missing its matching Score or Outcome header. Check column'+(malformedKeyHeaders.length!==1?'s ':' ')+malformedKeyHeaders.join(', ')+'.');
   }
 
-  // Get question labels from rows[0]
-  var qNumMap = {};
-  var r0 = rows[0].map(function(c){ return String(c||'').trim(); });
-  for (var i = 0; i < r0.length; i++) {
-    var qm = r0[i].match(/question\s*(\d+)/i);
-    if (qm) qNumMap[i] = parseInt(qm[1]);
-  }
-  if (Object.keys(qNumMap).length === 0) {
-    var r1 = rows[1].map(function(c){ return String(c||'').trim(); });
-    for (var i = 0; i < r1.length; i++) {
-      var qm = r1[i].match(/question\s*(\d+)/i);
-      if (qm) qNumMap[i] = parseInt(qm[1]);
-    }
-  }
+  var qNumMap = qmQuestionNumberMap(rows);
 
   // Build key array — skip Q1 (Disclosure) and Unscored questions
   var keys = [];
@@ -4836,10 +4950,10 @@ function parseKey(text, xlsxRows, isCsv) {
   for (var qi = 0; qi < qPairs.length; qi++) {
     var sc = qPairs[qi].scoreCol;
     var oc = qPairs[qi].outcomeCol;
-    var qNum = qNumMap[sc] || qNumMap[sc-1] || qNumMap[sc+1] || (qi + 1);
-    var keyWordingRow=rows[1]||[];
-    var keyWording=keyWordingRow[sc] || keyWordingRow[sc-1] || keyWordingRow[sc+1] || '';
-    if(qNum===1&&qmDisclosureWording(keyWording)) { keyDisclosureExcluded=true; continue; }
+    var qNum = qmQuestionNumber(qNumMap,sc,qi);
+    var keyWording = qmQuestionWording(rows,sc);
+    var excludeDisclosure = G._qmResultsRows ? G._qmDisclosure.exclude : !!G._reconciliation.disclosureExcluded;
+    if(qNum===1&&excludeDisclosure) { keyDisclosureExcluded=true; continue; }
     var raw=String(keyRow[oc]||'').trim();
     if (/unscored/i.test(raw)) { skippedUnscored++; continue; }
     keys.push(parseOutcome(raw));
@@ -4878,7 +4992,7 @@ function parseKey(text, xlsxRows, isCsv) {
     'Detected as: QuestionMark answer key export (Excel/CSV).\n\n' +
     'QUESTIONS\n' +
     keys.length+' answers loaded from key file.\n' +
-    (keyDisclosureExcluded ? 'Q1 (Disclosure) excluded based on answer-key wording.\n' : '') +
+    (keyDisclosureExcluded ? 'Q1 excluded by the shared disclosure decision.\n' : '') +
     (skippedUnscored > 0 ? skippedUnscored+' question'+(skippedUnscored!==1?'s':'')+' marked Unscored — excluded.\n' : '') +
     (mismatch ? '\nMISMATCH DETECTED\nThe key file has '+keys.length+' questions but the results file has '+G.nQ+' questions. Verify that both files were exported from the same exam session.\n' : '') +
     (missing > 0 ? '\nMISSING ANSWERS\n'+missing+' question'+(missing!==1?'s':'')+' could not be read from the key. Correct the answer key before confirming.\n' : '') +
@@ -5189,7 +5303,8 @@ function renderAnalysisReconciliation(source,previewHtml) {
   var fileBlocked=s.blockers.length>0||!s.keyMatched;
   var trailing=isScantron?validation.trailingResponses:null;
   var lengthPending=!!(trailing&&!trailing.acknowledged);
-  var required=Number(fileBlocked)+Number(lengthPending)+Number(!!mapping.message);
+  var disclosurePending=!isScantron&&qmDisclosurePending();
+  var required=Number(fileBlocked)+Number(lengthPending)+Number(!!mapping.message)+Number(disclosurePending);
   var tone=fileBlocked?'blocked':required?'required':'ready';
   var status=fileBlocked?'Must fix before analysis':required
     ? required+' required action'+(required===1?'':'s')+' before confirmation'
@@ -5253,6 +5368,26 @@ function renderAnalysisReconciliation(source,previewHtml) {
     ? [s.disclosureExcluded?s.disclosureExcluded+' disclosure':null,s.unscoredExcluded?s.unscoredExcluded+' unscored':null]
         .filter(Boolean).join(' and ')+' excluded'
     : '';
+  var disclosureReview='';
+  if (!isScantron && G._qmDisclosure?.reviewable) {
+    var decision=disclosurePending?'Decision required':s.disclosureExcluded?'Excluded as disclosure':'Included in scoring';
+    var resultQ1=G._qmResultsQ1, keyQ1=G._qmKeyQ1;
+    disclosureReview='<details id="qm-disclosure-review"'+(disclosurePending?' open':'')+'>'+
+      '<summary id="qm-disclosure-change">Q1 — '+decision+' · Change</summary>'+
+      (disclosurePending?'<p class="validation-note">Confirm whether Q1 is a scored question or a disclosure item.</p>':'')+
+      '<p class="validation-note"><strong>Results file</strong> '+escHtml(resultQ1.displayWording||'Wording unavailable')+'</p>'+
+      (keyQ1 && keyQ1.wording!==resultQ1.wording?
+        '<p class="validation-note"><strong>Answer key</strong> '+escHtml(keyQ1.displayWording||'Wording unavailable')+'</p>':'')+
+      '<label for="qm-disclosure-decision">How should AQP treat Question 1?</label> '+
+      '<select id="qm-disclosure-decision" onchange="setQmDisclosureDecision(this.value)">'+
+        (disclosurePending?'<option value="" selected disabled>Select an option</option>':'')+
+        '<option value="include"'+(!disclosurePending&&!s.disclosureExcluded?' selected':'')+'>Include in scoring</option>'+
+        '<option value="exclude"'+(!disclosurePending&&s.disclosureExcluded?' selected':'')+'>Exclude as disclosure</option>'+
+      '</select></details>';
+  }
+  var lastQuestion=G._reconciliation?.lastQuestionNumber;
+  var lastUnscored=!isScantron && unscored.includes(lastQuestion)
+    ? '<p class="validation-note">Q'+lastQuestion+' excluded because it is marked Unscored.</p>' : '';
   var codes=requested?streamConfiguration(source):null;
   var streamValue=!requested?'Not requested':mapping.duplicateCodes?'Pending code correction':
     s.nEN+' EN · '+s.nFR+' FR'+(s.unmatchedStreams?' · '+s.unmatchedStreams+' unassigned':'');
@@ -5294,9 +5429,10 @@ function renderAnalysisReconciliation(source,previewHtml) {
           ? s.activeExceptions+' active exception'+(s.activeExceptions===1?'':'s'):'')+
         reconciliationCell('recon-streams','Language streams',streamValue,streamNote)+
       '</dl>'+
+      disclosureReview+lastUnscored+
       '<details><summary>Validation details</summary><dl>'+
         (isScantron?'':reconciliationCell('recon-key-checks','Answer key checks',keyDetail))+
-        reconciliationCell('recon-disclosure','Disclosure excluded',String(s.disclosureExcluded),s.disclosureExcluded?'Identified automatically':'')+
+        reconciliationCell('recon-disclosure','Disclosure excluded',String(s.disclosureExcluded),s.disclosureExcluded?(G._qmDisclosureOverride?'Confirmed by coordinator':'Identified automatically'):'')+
         reconciliationCell('recon-unscored','Unscored excluded',String(s.unscoredExcluded),
           unscored.length?'Question'+(unscored.length===1?' ':'s ')+unscored.join(', '):'')+
         reconciliationCell('recon-missing','Blank responses',String(s.missingResponses),'Across all retained student responses')+
@@ -5498,6 +5634,11 @@ function updateQMPreview() {
   var hasResults = G.nQ > 0 && G.students && G.students.length > 0;
   var hasKey     = G.key && G.key.length > 0;
 
+  if (G._qmDisclosure?.reviewable && (!hasResults || !hasKey)) {
+    el.innerHTML = renderAnalysisReconciliation('qm');
+    el.style.display = 'block';
+    return;
+  }
   if (!hasResults && !hasKey) {
     el.style.display = 'none'; el.innerHTML = ''; return;
   }
@@ -5529,7 +5670,7 @@ function renderQMPreview(el) {
   // Key pills — first 10
   var keyPillsHtml = G.key.slice(0, 10).map(function(k, i) {
     return '<div data-upload-question="'+(i+1)+'" style="display:inline-flex;flex-direction:column;align-items:center;gap:1px;background:var(--c-surface);border:0.5px solid var(--c-border);border-radius:6px;padding:5px 9px;min-width:36px">' +
-      '<span style="font-size:10px;color:var(--c-muted)">Q'+(i+1)+'</span>' +
+      '<span style="font-size:10px;color:var(--c-muted)">Q'+(G._qmKeyMeta?.questionNumbers[i]||i+1)+'</span>' +
       '<span style="font-size:13px;font-weight:600;color:var(--c-primary)">'+escHtml((k||'?').toUpperCase())+'</span></div>';
   }).join('');
   if (G.key.length > 10) {
@@ -5538,7 +5679,7 @@ function renderQMPreview(el) {
   }
   var allKeyPillsHtml = G.key.map(function(k, i) {
     return '<div data-upload-question="'+(i+1)+'" style="display:inline-flex;flex-direction:column;align-items:center;gap:1px;background:var(--c-surface);border:0.5px solid var(--c-border);border-radius:6px;padding:5px 9px;min-width:36px">' +
-      '<span style="font-size:10px;color:var(--c-muted)">Q'+(i+1)+'</span>' +
+      '<span style="font-size:10px;color:var(--c-muted)">Q'+(G._qmKeyMeta?.questionNumbers[i]||i+1)+'</span>' +
       '<span style="font-size:13px;font-weight:600;color:var(--c-primary)">'+escHtml((k||'?').toUpperCase())+'</span></div>';
   }).join('');
 
@@ -5554,7 +5695,7 @@ function renderQMPreview(el) {
         : '<span style="display:inline-block;font-size:10px;font-weight:600;color:#856404;background:#fff3cd;border-radius:4px;padding:1px 7px">? unmatched</span>';
     var rowBg = (showStreams && isUnmatched) ? 'background:#fffbf0' : '';
     var p = compact ? '5px 12px' : '7px 12px';
-    function answerSpans(answers){return answers.map(function(a,qIndex){return '<span data-upload-question="'+(qIndex+1)+'" title="Question '+(qIndex+1)+'" style="display:inline-block;min-width:18px;text-align:center;border-radius:3px">'+escHtml(a?a.toUpperCase():'—')+'</span>';}).join(' ');}
+    function answerSpans(answers){return answers.map(function(a,qIndex){return '<span data-upload-question="'+(qIndex+1)+'" title="'+escHtml(G.qLabels[qIndex]||('Question '+(qIndex+1)))+'" style="display:inline-block;min-width:18px;text-align:center;border-radius:3px">'+escHtml(a?a.toUpperCase():'—')+'</span>';}).join(' ');}
     var ansShort = s.outcomes ? answerSpans(s.outcomes.slice(0,5)) : '—';
     var ansFull  = s.outcomes ? answerSpans(s.outcomes) : '—';
     var ansCell  = '<span class="qm-ans-short">'+ansShort+'</span><span class="qm-ans-full" style="display:none">'+ansFull+'</span>';
@@ -5574,7 +5715,7 @@ function renderQMPreview(el) {
   var colHeaders = showStreams
     ? ['Row','Student ID','Name','Stream code','Stream']
     : ['Row','Student ID','Name'];
-  colHeaders.push('Q1–Q'+Math.min(5,G.nQ)+' answers');
+  colHeaders.push('First '+Math.min(5,G.nQ)+' scored answers');
   var thHtml = '<thead><tr style="background:var(--c-surface)">' +
     colHeaders.map(function(h,i,arr){
       var cls = (i===arr.length-1) ? ' class="qm-ans-header"' : '';
@@ -6029,7 +6170,7 @@ function confirmParsePreview(source) {
   var scantronProblem = source==='scantron' ? scantronValidationMessage() : '';
   var mappingProblem = streamValidation(source).message;
   var sourceBlocked = source==='qm'
-    ? (qmUploadBlockers().length||!analysisReconciliationSnapshot('qm').keyMatched)
+    ? (qmDisclosurePending()||qmUploadBlockers().length||!analysisReconciliationSnapshot('qm').keyMatched)
     : source==='scantron'
       ? (scantronProblem||!analysisReconciliationSnapshot('scantron').keyMatched)
       : false;
@@ -6204,6 +6345,10 @@ function _runAnalysis() {
     }
   }
   if (!students||!students.length||!key.length) { alert('Analysis cannot run yet.\n\nWhat happened: One or more required files are not loaded.\nWhat to do: Upload both the results file and the answer key, then try again.'); return; }
+  if (G_SOURCE==='qm' && qmDisclosurePending()) {
+    alert('Choose how to treat Question 1 in Upload validation before running analysis.');
+    return;
+  }
   if (G_SOURCE==='qm' && qmUploadBlockers().length) {
     alert('Analysis cannot run because the uploaded files failed validation.\n\nCorrect the issues shown in Upload validation, re-upload the affected file, and confirm the data again.');
     return;
@@ -10596,8 +10741,8 @@ function checkRunReady() {
   var uploadValid = !mappingProblem && (isScantron ? !scantronProblem : qmUploadBlockers().length===0);
   var hasParsedData = G.nQ > 0 && G.students && G.students.length > 0 && G.key.length > 0;
   var mcqDataPresent = hasParsedData && uploadValid;
-  var mcqConfirmed = G_MCQ_CONFIRMED ||
-    (hasAnalysisRun && !G._streamValidationPending && (!isScantron || !scantronEnsureUploadValidation().rawUpload));
+  var mcqConfirmed = (isScantron || !qmDisclosurePending()) && (G_MCQ_CONFIRMED ||
+    (hasAnalysisRun && !G._streamValidationPending && (!isScantron || !scantronEnsureUploadValidation().rawUpload)));
   var mcqReady = mcqDataPresent && mcqConfirmed;
 
   var fbValidated = !isCombined
@@ -19156,6 +19301,7 @@ function updateTopbarExam() {
             </div>
             <div class="faq-a">
               <strong>Validate uploaded data</strong> appears below the file cards when both QuestionMark files or the single Scantron file have loaded. Required actions and optional review findings appear beside an <strong>Upload summary</strong> showing the files, students, detected and scored questions, exclusions, answer key match, scoring denominator, and relevant language-stream counts. Open <strong>Validation details</strong> for additional checks or choose <strong>Preview answer key and student rows</strong> to inspect the uploaded data.<br><br>
+              In QuestionMark, check the Q1 disclosure decision in the Upload summary. Choose <strong>Change</strong> to include or exclude Q1. If AQP needs a decision, choose an option before confirming. Items marked <strong>Unscored</strong> appear separately in the summary.<br><br>
               <strong>Blocking errors</strong>, such as duplicate student IDs or an invalid answer key, must be corrected before confirmation. The panel also lists required actions such as assigning unmatched students when language-stream statistics or DIF are requested, or confirming Scantron exam length where extra responses were detected. <strong>Optional review</strong> items include blank responses and differences between uploaded QuestionMark scores and scores rebuilt from the answer key. AQP scores blank responses as unanswered and uses the uploaded answer key to calculate scores.<br><br>
               Each upload card explains its findings. Choose <strong>See details</strong> to open Upload Diagnostics. In the validation panel, select an affected location when one is available to open the preview and highlight the relevant row or answer.<br><br>
               Choose <strong>Return to upload</strong> to correct a source file. When the panel says <strong>Ready to confirm</strong>, choose <strong>Confirm and continue</strong>.
