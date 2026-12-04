@@ -465,7 +465,7 @@ try {
         return Array.from(new Uint8Array(XLSX.write(workbook, {bookType: "xlsx", type: "array"})));
       }
       function retainQ1(rows) {
-        rows[1][7] = "Which option matches the synthetic example?";
+        rows[1][7] = "Which option best describes a non-disclosure agreement?";
         rows.slice(3).filter(row => row[1]).forEach(row => {row[8] = "1_0 Option A";});
       }
       function markMiddleUnscored(rows) {
