@@ -563,6 +563,7 @@ try {
     await uploadResults("explicitResults");
     await uploadKey("explicitKey");
     assert.match(await q1Summary.textContent(), /Q1.*Excluded as disclosure/);
+    assert.equal(await page.locator("#qm-key-preview [data-upload-question=\"1\"] span").first().textContent(), "Q2");
     assert.match(await page.locator("#qm-preview").textContent(), /Q14 excluded because it is marked Unscored/);
     assert.equal(await confirm.isEnabled(), true);
     await choose("include");

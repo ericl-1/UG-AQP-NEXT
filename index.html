@@ -5643,7 +5643,7 @@ function renderQMPreview(el) {
   // Key pills — first 10
   var keyPillsHtml = G.key.slice(0, 10).map(function(k, i) {
     return '<div data-upload-question="'+(i+1)+'" style="display:inline-flex;flex-direction:column;align-items:center;gap:1px;background:var(--c-surface);border:0.5px solid var(--c-border);border-radius:6px;padding:5px 9px;min-width:36px">' +
-      '<span style="font-size:10px;color:var(--c-muted)">Q'+(i+1)+'</span>' +
+      '<span style="font-size:10px;color:var(--c-muted)">Q'+(G._qmKeyMeta?.questionNumbers[i]||i+1)+'</span>' +
       '<span style="font-size:13px;font-weight:600;color:var(--c-primary)">'+escHtml((k||'?').toUpperCase())+'</span></div>';
   }).join('');
   if (G.key.length > 10) {
@@ -5652,7 +5652,7 @@ function renderQMPreview(el) {
   }
   var allKeyPillsHtml = G.key.map(function(k, i) {
     return '<div data-upload-question="'+(i+1)+'" style="display:inline-flex;flex-direction:column;align-items:center;gap:1px;background:var(--c-surface);border:0.5px solid var(--c-border);border-radius:6px;padding:5px 9px;min-width:36px">' +
-      '<span style="font-size:10px;color:var(--c-muted)">Q'+(i+1)+'</span>' +
+      '<span style="font-size:10px;color:var(--c-muted)">Q'+(G._qmKeyMeta?.questionNumbers[i]||i+1)+'</span>' +
       '<span style="font-size:13px;font-weight:600;color:var(--c-primary)">'+escHtml((k||'?').toUpperCase())+'</span></div>';
   }).join('');
 
@@ -5668,7 +5668,7 @@ function renderQMPreview(el) {
         : '<span style="display:inline-block;font-size:10px;font-weight:600;color:#856404;background:#fff3cd;border-radius:4px;padding:1px 7px">? unmatched</span>';
     var rowBg = (showStreams && isUnmatched) ? 'background:#fffbf0' : '';
     var p = compact ? '5px 12px' : '7px 12px';
-    function answerSpans(answers){return answers.map(function(a,qIndex){return '<span data-upload-question="'+(qIndex+1)+'" title="Question '+(qIndex+1)+'" style="display:inline-block;min-width:18px;text-align:center;border-radius:3px">'+escHtml(a?a.toUpperCase():'—')+'</span>';}).join(' ');}
+    function answerSpans(answers){return answers.map(function(a,qIndex){return '<span data-upload-question="'+(qIndex+1)+'" title="'+escHtml(G.qLabels[qIndex]||('Question '+(qIndex+1)))+'" style="display:inline-block;min-width:18px;text-align:center;border-radius:3px">'+escHtml(a?a.toUpperCase():'—')+'</span>';}).join(' ');}
     var ansShort = s.outcomes ? answerSpans(s.outcomes.slice(0,5)) : '—';
     var ansFull  = s.outcomes ? answerSpans(s.outcomes) : '—';
     var ansCell  = '<span class="qm-ans-short">'+ansShort+'</span><span class="qm-ans-full" style="display:none">'+ansFull+'</span>';
@@ -5688,7 +5688,7 @@ function renderQMPreview(el) {
   var colHeaders = showStreams
     ? ['Row','Student ID','Name','Stream code','Stream']
     : ['Row','Student ID','Name'];
-  colHeaders.push('Q1–Q'+Math.min(5,G.nQ)+' answers');
+  colHeaders.push('First '+Math.min(5,G.nQ)+' scored answers');
   var thHtml = '<thead><tr style="background:var(--c-surface)">' +
     colHeaders.map(function(h,i,arr){
       var cls = (i===arr.length-1) ? ' class="qm-ans-header"' : '';
@@ -10714,9 +10714,9 @@ function checkRunReady() {
   var uploadValid = !mappingProblem && (isScantron ? !scantronProblem : qmUploadBlockers().length===0);
   var hasParsedData = G.nQ > 0 && G.students && G.students.length > 0 && G.key.length > 0;
   var mcqDataPresent = hasParsedData && uploadValid;
-  var mcqConfirmed = G_MCQ_CONFIRMED ||
-    (hasAnalysisRun && !G._streamValidationPending && (!isScantron || !scantronEnsureUploadValidation().rawUpload));
-  var mcqReady = mcqDataPresent && mcqConfirmed && (isScantron || !qmDisclosurePending());
+  var mcqConfirmed = (isScantron || !qmDisclosurePending()) && (G_MCQ_CONFIRMED ||
+    (hasAnalysisRun && !G._streamValidationPending && (!isScantron || !scantronEnsureUploadValidation().rawUpload)));
+  var mcqReady = mcqDataPresent && mcqConfirmed;
 
   var fbValidated = !isCombined
     || (FB && FB.parsed && FB.parsed.length > 0); // auto-ready once parsed
