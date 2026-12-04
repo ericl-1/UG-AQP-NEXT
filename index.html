@@ -4049,7 +4049,9 @@ async function loadSourceUpload(kind, file) {
       var rows = csv ? parseCSVToRows(decodeUploadText(bytes)) : readQuestionMarkSheet(bytes, key);
       if (key) parseKey(null, rows, csv);
       else parseResults(null, rows, csv);
-      if (key ? !G.key.length : !G.students.length) {
+      var resultsNeedQ1Review = G._qmResultsQ1 && G._reconciliation?.disclosureExcluded &&
+        G._reconciliation.resultsDetected===G._reconciliation.resultsUnscored.length+1;
+      if (key ? !G._qmKeyMeta : !G.students.length && !resultsNeedQ1Review) {
         var part = key ? 'key' : 'results';
         var diagnostic = _dbgStore[key ? 'feedback-key' : 'feedback-main'];
         if (!qmEnsureUploadValidation()[part+'Blockers'].length && diagnostic?.type === 'err') {
@@ -4395,6 +4397,7 @@ function qmQ1Evidence(rows, key) {
     }).filter(Boolean);
     return {
       wording: qmCleanItemWording(wording),
+      displayWording: String(wording||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim(),
       disclosure: qmDisclosureWording(wording),
       unscored: outcomes.length>0 && outcomes.every(function(outcome){ return /unscored/i.test(outcome); }),
       consent: outcomes.some(function(outcome) {
@@ -4462,6 +4465,10 @@ function parseResults(text, rows) {
 }
 
 function parseKey(text, rows) {
+  if (!G.nQ && !G._qmResultsQ1) {
+    parseQmKey(rows);
+    return;
+  }
   G._qmKeyRows = rows;
   G._qmKeyQ1 = qmQ1Evidence(rows, true);
   var excludedBefore = G._hasDisclosure;
@@ -5337,8 +5344,13 @@ function renderAnalysisReconciliation(source,previewHtml) {
   var disclosureReview='';
   if (!isScantron && G._qmDisclosure?.reviewable) {
     var decision=disclosurePending?'Decision required':s.disclosureExcluded?'Excluded as disclosure':'Included in scoring';
+    var resultQ1=G._qmResultsQ1, keyQ1=G._qmKeyQ1;
     disclosureReview='<details id="qm-disclosure-review"'+(disclosurePending?' open':'')+'>'+
       '<summary id="qm-disclosure-change">Q1 — '+decision+' · Change</summary>'+
+      (disclosurePending?'<p class="validation-note">Confirm whether Q1 is a scored question or a disclosure item.</p>':'')+
+      '<p class="validation-note"><strong>Results file</strong> '+escHtml(resultQ1.displayWording||'Wording unavailable')+'</p>'+
+      (keyQ1 && keyQ1.wording!==resultQ1.wording?
+        '<p class="validation-note"><strong>Answer key</strong> '+escHtml(keyQ1.displayWording||'Wording unavailable')+'</p>':'')+
       '<label for="qm-disclosure-decision">How should AQP treat Question 1?</label> '+
       '<select id="qm-disclosure-decision" onchange="setQmDisclosureDecision(this.value)">'+
         (disclosurePending?'<option value="" selected disabled>Select an option</option>':'')+
@@ -19262,6 +19274,7 @@ function updateTopbarExam() {
             </div>
             <div class="faq-a">
               <strong>Validate uploaded data</strong> appears below the file cards when both QuestionMark files or the single Scantron file have loaded. Required actions and optional review findings appear beside an <strong>Upload summary</strong> showing the files, students, detected and scored questions, exclusions, answer key match, scoring denominator, and relevant language-stream counts. Open <strong>Validation details</strong> for additional checks or choose <strong>Preview answer key and student rows</strong> to inspect the uploaded data.<br><br>
+              In QuestionMark, check the Q1 disclosure decision in the Upload summary. Choose <strong>Change</strong> to include or exclude Q1. If AQP needs a decision, choose an option before confirming. Items marked <strong>Unscored</strong> appear separately in the summary.<br><br>
               <strong>Blocking errors</strong>, such as duplicate student IDs or an invalid answer key, must be corrected before confirmation. The panel also lists required actions such as assigning unmatched students when language-stream statistics or DIF are requested, or confirming Scantron exam length where extra responses were detected. <strong>Optional review</strong> items include blank responses and differences between uploaded QuestionMark scores and scores rebuilt from the answer key. AQP scores blank responses as unanswered and uses the uploaded answer key to calculate scores.<br><br>
               Each upload card explains its findings. Choose <strong>See details</strong> to open Upload Diagnostics. In the validation panel, select an affected location when one is available to open the preview and highlight the relevant row or answer.<br><br>
               Choose <strong>Return to upload</strong> to correct a source file. When the panel says <strong>Ready to confirm</strong>, choose <strong>Confirm and continue</strong>.
