@@ -524,6 +524,59 @@ try {
     await page.close();
   }
 
+  // QuestionMark filter settings below the table are metadata in both import paths.
+  {
+    const page = await newPage();
+    const [results, feedback] = await Promise.all([fs.readFile(baseResults), fs.readFile(baseFeedback)]);
+    const workbooks = await page.evaluate(({results, feedback}) => {
+      function workbookWithFooter(bytes, shift, resultFile) {
+        const wb = XLSX.read(new Uint8Array(bytes), {type:"array"});
+        const name = wb.SheetNames[0];
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, defval:""});
+        // Both golden fixtures already end with one metadata row.
+        rows.pop();
+        if (resultFile) rows[3][2] = "Status";
+        // Keep a real comment that mentions the footer wording.
+        else rows.push(["Synthetic Golden Exam", "The Any Status filter instructions were unclear."]);
+        rows.push([], ["Filter"], [], ["Status", "Any Status"]);
+        if (shift) rows.forEach(row => row.unshift(...Array(shift).fill("")));
+        wb.Sheets[name] = XLSX.utils.aoa_to_sheet(rows);
+        return Array.from(new Uint8Array(XLSX.write(wb, {type:"array", bookType:"xlsx"})));
+      }
+      return { results:workbookWithFooter(results,0,true), resultsShifted:workbookWithFooter(results,2,true),
+        feedback:workbookWithFooter(feedback,0,false), feedbackShifted:workbookWithFooter(feedback,2,false) };
+    }, {results:[...results], feedback:[...feedback]});
+    async function uploadFooterWorkbook(selector, kind, variant) {
+      await page.setInputFiles(selector, {name:variant+".xlsx", mimeType:mime[".xlsx"], buffer:Buffer.from(workbooks[variant])});
+      await page.waitForFunction(({kind,variant}) => G._sourceFiles[kind]?.name===variant+".xlsx", {kind,variant});
+    }
+    await uploadFooterWorkbook("#fi-main","results","results");
+    await upload(page,"#fi-key",baseKey);
+    const mcqSnapshot = () => page.evaluate(() => ({
+      students:G.students.length, count:G.nQ, surname:G.students[0].last, blockers:qmUploadBlockers(),
+      footerStudent:G.students.some(student => student.id.toLowerCase()==="any status"),
+    }));
+    const expected = {students:40,count:12,surname:"Status",blockers:[],footerStudent:false};
+    assert.deepEqual(await mcqSnapshot(),expected);
+    await uploadFooterWorkbook("#fi-main","results","resultsShifted");
+    assert.deepEqual(await mcqSnapshot(),expected);
+    assert.deepEqual(await page.evaluate(() => {
+      confirmParsePreview("qm");
+      _runAnalysis();
+      return [ExamSession.nStudents,Number(G._lastAvg.toFixed(2))];
+    }),[40,61.25]);
+
+    await page.evaluate(() => {G_ANALYSIS_TYPE="fb";});
+    for (const variant of ["feedback","feedbackShifted"]) {
+      await uploadFooterWorkbook("#fb-file-input","feedback",variant);
+      const raw = await page.evaluate(() => FB.raw);
+      assert.equal(raw.length,9);
+      assert.ok(raw.includes("The Any Status filter instructions were unclear."));
+      assert.ok(!raw.some(comment => /^(filter|status|any status)$/i.test(comment)));
+    }
+    await page.close();
+  }
+
   // Scantron receives the same blocking integrity gate as QuestionMark.
   {
     const validScantron = [
