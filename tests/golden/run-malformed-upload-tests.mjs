@@ -942,6 +942,41 @@ try {
     await page.close();
   }
 
+  // QuestionMark filter settings below the results table are not student rows.
+  {
+    const page = await newPage();
+    const results = await fs.readFile(baseResults);
+    const workbooks = await page.evaluate(bytes => {
+      const wb = XLSX.read(new Uint8Array(bytes), {type:"array"});
+      const name = wb.SheetNames[0];
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, defval:""});
+      rows.pop(); // The golden fixture already ends with a single Filter row.
+      rows[3][2] = "Status"; // Keep a real student whose surname is Status.
+      rows.push([], ["Filter"], ["Status", "Any Status"]);
+      return [0,2].map(shift => {
+        const shifted = rows.map(row => [...Array(shift).fill(""), ...row]);
+        wb.Sheets[name] = XLSX.utils.aoa_to_sheet(shifted);
+        return Array.from(new Uint8Array(XLSX.write(wb, {type:"array", bookType:"xlsx"})));
+      });
+    }, [...results]);
+    for (const [i,bytes] of workbooks.entries()) {
+      const name = "results-footer-"+i+".xlsx";
+      await page.setInputFiles("#fi-main", {name, mimeType:mime[".xlsx"], buffer:Buffer.from(bytes)});
+      await page.waitForFunction(name => G._sourceFiles.results?.name===name, name);
+      if (i===0) await upload(page,"#fi-key",baseKey);
+      assert.deepEqual(await page.evaluate(() => ({
+        students:G.students.length, count:G.nQ, surname:G.students[0].last, blockers:qmUploadBlockers(),
+        footerStudent:G.students.some(student => student.id.toLowerCase()==="any status"),
+      })), {students:40,count:12,surname:"Status",blockers:[],footerStudent:false});
+    }
+    assert.deepEqual(await page.evaluate(() => {
+      confirmParsePreview("qm");
+      _runAnalysis();
+      return [ExamSession.nStudents,Number(G._lastAvg.toFixed(2))];
+    }),[40,61.25]);
+    await page.close();
+  }
+
   // A failed feedback replacement must clear the previously valid parse, and a
   // detected comment column with no substantive comments must not become runnable.
   {

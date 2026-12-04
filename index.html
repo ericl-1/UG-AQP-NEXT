@@ -4330,6 +4330,27 @@ function streamSettingsChanged(clearAssignments) {
   refreshStreamValidation();
 }
 
+// A QuestionMark export can end with a Filter heading and a Status / Any Status row.
+function qmFilterFooterStart(rows, dataStart) {
+  var populated = function(row) {
+    return (row||[]).map(function(value, column) {
+      return {text:String(value??'').trim(), column:column};
+    }).filter(function(cell){ return cell.text; });
+  };
+  var statusIndex = rows.length - 1;
+  while (statusIndex >= dataStart && !populated(rows[statusIndex]).length) statusIndex--;
+  if (statusIndex <= dataStart) return rows.length;
+  var status = populated(rows[statusIndex]);
+  if (status.length!==2 || !/^status:?$/i.test(status[0].text) || !/^any\s+status$/i.test(status[1].text)) return rows.length;
+
+  var filterIndex = statusIndex - 1;
+  while (filterIndex >= dataStart && !populated(rows[filterIndex]).length) filterIndex--;
+  if (filterIndex < dataStart) return rows.length;
+  var filter = populated(rows[filterIndex]);
+  return filter.length===1 && filter[0].column===status[0].column && /^filter:?$/i.test(filter[0].text)
+    ? filterIndex : rows.length;
+}
+
 function qmCleanItemWording(value) {
   return String(value||'')
     .replace(/<[^>]*>/g,' ')
@@ -4599,7 +4620,7 @@ function parseQmResults(xlsxRows) {
   }
 
   var dataRowNumbers=[];
-  var dataRows=rows.slice(3).filter(function(row,index){
+  var dataRows=rows.slice(3,qmFilterFooterStart(rows,3)).filter(function(row,index){
     if(!row.some(function(cell){return cell.trim()!=='';})) return false;
     var footerColumn=row.findIndex(function(cell){return cell.trim()!=='';});
     var footerLabel=/^(?:filter|status|total|average|sum|count|subtotal):?$/i.test(row[footerColumn].trim());
