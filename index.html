@@ -1520,6 +1520,7 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
             <div style="width:28px;height:28px;border-radius:50%;background:#e8f5eb;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2.5 7l3.5 3.5 5.5-7" stroke="#1b5e20" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
             <div style="flex:1;min-width:0">
               <div id="key-collapse-title" style="font-size:13px;font-weight:700;color:#1b5e20"></div>
+              <div style="font-size:12px;line-height:1.5;margin-top:3px">Make sure the results file is from the same exam and version as this answer key.</div>
               <div id="key-collapse-detail" style="font-size:11.5px;color:var(--c-secondary);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
             </div>
             <button onclick="expandUploadCard('key')" style="display:inline-flex;align-items:center;gap:4px;padding:5px 13px;border-radius:8px;border:1px solid var(--c-border);background:var(--c-surface);color:var(--c-secondary);font-size:12px;font-weight:600;cursor:pointer;font-family:var(--font);transition:all .2s;flex-shrink:0">Change</button>
@@ -4362,9 +4363,23 @@ function qmCleanItemWording(value) {
 }
 function qmItemReference(value, qNum) {
   var raw=String(value||'');
+  // Only repair a single, complete versioned reference. Confirm it against the other file below.
+  var repeated=raw.match(/\bElentra\s+ID:\s+ID\s+(\d+\/[1-9]\d*)(?=\s|<|$)/i);
+  if(repeated && (raw.match(/\bID\s*:/gi)||[]).length!==1) {
+    return {qNum:qNum,id:'',hasIdLabel:true,validId:false,wording:qmCleanItemWording(raw)};
+  }
+  if(repeated) {
+    return {qNum:qNum,id:repeated[1],hasIdLabel:true,validId:true,repeatedLabel:repeated[0],
+      wording:qmCleanItemWording(raw.replace(repeated[0],''))};
+  }
   var hasLabel=/(?:Question\s+)?ID\s*:/i.test(raw);
   var valid=raw.match(/(?:Question\s+)?ID:\s*(\d+)\/([1-9]\d*)/i);
-  return {qNum:qNum,id:valid?(valid[1]+'/'+valid[2]):'',hasIdLabel:hasLabel,validId:!!valid,wording:qmCleanItemWording(raw)};
+  var ref={qNum:qNum,id:valid?(valid[1]+'/'+valid[2]):'',hasIdLabel:hasLabel,validId:!!valid,wording:qmCleanItemWording(raw)};
+  // Preserve normal wording comparisons unless the other file needs label recovery.
+  if(valid && /\bElentra\s+ID:/i.test(raw)) {
+    ref.matchWording=qmCleanItemWording(raw.replace(/\bElentra\s+ID:\s*\d+\/[1-9]\d*/i,''));
+  }
+  return ref;
 }
 
 function qmNoteMissingElentraIds(part, refs) {
@@ -4527,33 +4542,57 @@ function setQmDisclosureDecision(value) {
 function qmCompareUploads(part) {
   var validation=qmEnsureUploadValidation();
   validation.details.filter(function(issue){return issue.crossFile;}).forEach(function(issue){
-    var blockers=validation[issue.part+'Blockers'];
-    var index=blockers.indexOf(issue.message);
-    if(index!==-1) blockers.splice(index,1);
+    var messages=validation[issue.part+(issue.severity==='warning'?'Warnings':'Blockers')];
+    var index=messages.indexOf(issue.message);
+    if(index!==-1) messages.splice(index,1);
   });
   validation.details=validation.details.filter(function(issue){return !issue.crossFile;});
   var results=G._qmResultsMeta, key=G._qmKeyMeta;
   if(!results||!key) return;
-  function block(message) {
-    qmAddUploadIssue(part,'blocker',message);
-    validation.details[validation.details.length-1].crossFile=true;
+  function report(message, severity) {
+    var count=validation.details.length;
+    qmAddUploadIssue(part,severity||'blocker',message);
+    if(validation.details.length>count) validation.details[count].crossFile=true;
   }
   if(results.items.length!==key.items.length) {
-    block('Question count mismatch: results contain '+results.items.length+' questions and the key contains '+key.items.length+'.');
+    report('Question count mismatch: results contain '+results.items.length+' questions and the key contains '+key.items.length+'.');
   }
   if(JSON.stringify(results.questionNumbers)!==JSON.stringify(key.questionNumbers)) {
-    block('Question numbers/order do not match between the results file and answer key.');
+    report('Question numbers/order do not match between the results file and answer key. Check the question labels and upload matching exports.');
   }
   var keyByNumber=new Map(key.items.map(function(item){return [item.qNum,item];}));
   var ids=[], wording=[];
-  results.items.forEach(function(result){
+  function uniqueReference(items, ref) {
+    return items.filter(function(item){return item.id===ref.id || item.qNum===ref.qNum;}).length===1;
+  }
+  results.items.forEach(function(result,index){
     var match=keyByNumber.get(result.qNum);
     if(!match) return;
     if(result.id&&match.id&&result.id!==match.id) ids.push(result.qNum);
-    if(result.wording&&match.wording&&result.wording!==match.wording) wording.push(result.qNum);
+    var recovering=result.repeatedLabel||match.repeatedLabel;
+    var left=recovering ? result.matchWording ?? result.wording : result.wording;
+    var right=recovering ? match.matchWording ?? match.wording : match.wording;
+    var differs=left&&right&&left!==right;
+    if(differs) wording.push(result.qNum);
+    // The shared upload path reparses the key after replacing results. Report
+    // recovery there so changing the key cannot leave a stale results warning.
+    if(!recovering || part!=='key') return;
+    var reliable=result.id===match.id && !differs && key.items[index]===match &&
+      uniqueReference(results.items,result) && uniqueReference(key.items,match);
+    function checkLabel(ref, file) {
+      if(!ref.repeatedLabel) return;
+      var location=file+', export Q'+ref.qNum+' (exam Q'+(index+1)+'): ';
+      if(reliable) {
+        report(location+'AQP interpreted “'+ref.repeatedLabel+'” as '+ref.id+' and ignored the extra “ID”.','warning');
+      } else {
+        report(location+'AQP could not verify “'+ref.repeatedLabel+'”. Check the ID, version and wording in both files and upload matching exports.');
+      }
+    }
+    checkLabel(result,sourceUploadName('results')||'Results file');
+    checkLabel(match,sourceUploadName('answerKey')||'Answer key');
   });
-  if(ids.length) block('Question ID/version differs between results and key for question'+(ids.length!==1?'s ':' ')+ids.join(', ')+'.');
-  if(wording.length) block('Question wording differs between results and key for question'+(wording.length!==1?'s ':' ')+wording.join(', ')+'.');
+  if(ids.length) report('Question ID/version differs between results and key for question'+(ids.length!==1?'s ':' ')+ids.join(', ')+'.');
+  if(wording.length) report('Question wording differs between results and key for question'+(wording.length!==1?'s ':' ')+wording.join(', ')+'.');
 }
 
 function parseQmResults(xlsxRows) {
@@ -4735,6 +4774,7 @@ function parseQmResults(xlsxRows) {
     var wCell = String(wordingRow[wi] || '');
     var eidMatch = wCell.match(/(?:Question\s+)?ID:\s*(\d+(?:\/\d+)?)/i);
     if (eidMatch) elentraIdByCol[wi] = eidMatch[1];
+    else if (/Elentra\s+ID:/i.test(wCell)) elentraIdByCol[wi] = qmItemReference(wCell).id;
   }
   // Map to question order: questions[qi].scoreCol → elentraId
   G.elentraIds = questions.map(function(q) {
@@ -4913,33 +4953,34 @@ function parseQmKey(xlsxRows) {
 
   var h = hRow.map(function(c){ return String(c||'').trim().toLowerCase(); });
 
-  // Find Score/Outcome pairs
+  var qNumMap = qmQuestionNumberMap(rows);
   var qPairs = [];
-  var malformedKeyHeaders = [];
-  for (var i = 0; i < h.length - 1; i++) {
-    if (h[i] === 'score' && h[i+1] === 'outcome') {
-      qPairs.push({scoreCol: i, outcomeCol: i+1});
-    } else if (h[i] === 'score') {
-      malformedKeyHeaders.push(i+1);
-    } else if (h[i] === 'outcome' && (i===0 || h[i-1] !== 'score')) {
-      malformedKeyHeaders.push(i+1);
+  var formatIssue = null;
+  function flagFormat(col, qNum, reason) {
+    if (formatIssue && formatIssue.col<=col) return;
+    var location = sourceUploadName('answerKey') || 'Answer key';
+    if (qNum) location += ', export Q'+qNum;
+    var columns = col<0 ? 'Score and Outcome columns' : 'Score (column '+(col+1)+') and Outcome (column '+(col+2)+')';
+    formatIssue = {col:col, message:location+': '+reason+' Check the '+columns+' or upload a fresh answer-key export.'};
+  }
+  for (var i=0; i<h.length; i++) {
+    if (h[i]==='score' && h[i+1]==='outcome') {
+      qPairs.push({scoreCol:i,outcomeCol:i+1});
+      i++;
+    } else if (h[i]==='score' || h[i]==='outcome') {
+      var start=h[i]==='outcome' && !qNumMap[i] && h[i-1]!=='outcome' ? Math.max(0,i-1) : i;
+      flagFormat(start,qmQuestionNumber(qNumMap,start,qPairs.length),'An answer-key question is missing its matching Score or Outcome header.');
     }
   }
-
-  if (qPairs.length === 0) {
-    showFeedback('feedback-key','err',[
-      'Could not find question columns in the answer key file.',
-      'Expected repeating "Score" / "Outcome" column pairs in row 3.',
-      'Check that this is the raw QM answer key export.'
-    ], 'Key headers: '+h.slice(0,10).join(', ')); return;
-  }
+  // A pair can lose both headers. Allow the same merged-cell offsets as the parser.
+  Object.keys(qNumMap).map(Number).forEach(function(col) {
+    if (!qPairs.some(function(pair){return Math.abs(pair.scoreCol-col)<=1;})) {
+      flagFormat(col,qNumMap[col],'Expected a Score / Outcome pair in row 3.');
+    }
+  });
+  if (!qPairs.length && !formatIssue) flagFormat(-1,null,'Expected Score / Outcome pairs in row 3.');
   if (!G._reconciliation) G._reconciliation={resultsDetected:G.nQ,disclosureExcluded:G._hasDisclosure?1:0,resultsUnscored:[],keyDetected:0,keyUnscored:0};
   G._reconciliation.keyDetected=qPairs.length;
-  if (malformedKeyHeaders.length) {
-    qmAddUploadIssue('key','blocker','An answer-key question is missing its matching Score or Outcome header. Check column'+(malformedKeyHeaders.length!==1?'s ':' ')+malformedKeyHeaders.join(', ')+'.');
-  }
-
-  var qNumMap = qmQuestionNumberMap(rows);
 
   // Build key array — skip Q1 (Disclosure) and Unscored questions
   var keys = [];
@@ -4956,21 +4997,33 @@ function parseQmKey(xlsxRows) {
     if(qNum===1&&excludeDisclosure) { keyDisclosureExcluded=true; continue; }
     var raw=String(keyRow[oc]||'').trim();
     if (/unscored/i.test(raw)) { skippedUnscored++; continue; }
-    keys.push(parseOutcome(raw));
+    var score=String(keyRow[sc]||'').trim();
+    var answer=parseOutcome(raw);
+    if (score && !/^[01](?:\.0+)?$/.test(score)) {
+      flagFormat(sc,qNum,'Expected a numeric score of 0 or 1.');
+      answer='';
+    } else if (!answer) {
+      flagFormat(sc,qNum,'Missing or unsupported answer key value. Expected an option A–E, 1–5 or a Questionmark outcome.');
+    }
+    keys.push(answer);
     keyRefs.push(qmItemReference(keyWording,qNum));
     validQNums.push(qNum);
   }
 
+  if (formatIssue) {
+    var locations=[];
+    keys.forEach(function(answer,index){
+      if(!answer) locations.push({question:index+1,questionLabel:validQNums[index],field:'key'});
+    });
+    qmAddUploadIssue('key','blocker',formatIssue.message,locations);
+  }
   G.key = keys;
   G._reconciliation.keyUnscored=skippedUnscored;
-  G._qmKeyMeta={questionNumbers:validQNums,items:keyRefs,detected:qPairs.length,unscored:skippedUnscored};
+  G._qmKeyMeta={invalidFormat:!!formatIssue,questionNumbers:validQNums,items:keyRefs,detected:qPairs.length,unscored:skippedUnscored};
 
   // Validate count matches
   var mismatch = keys.length !== G.nQ;
   var missing  = keys.filter(function(k){ return !k; }).length;
-  var invalidKeys=keys.map(function(k,i){return (!k||!/^[a-e]$/.test(k))?validQNums[i]:null;}).filter(function(v){return v!==null;});
-  if (invalidKeys.length) qmAddUploadIssue('key','blocker','Missing or unsupported answer key value for question'+(invalidKeys.length!==1?'s ':' ')+invalidKeys.join(', ')+'. Only A–E (or 1–5) are supported.',invalidKeys.map(function(qNum){var position=validQNums.indexOf(qNum);return {question:position+1,questionLabel:qNum,field:'key'};}));
-
   var keyQSeen={}; validQNums.forEach(function(q){keyQSeen[q]=(keyQSeen[q]||0)+1;});
   var duplicateKeyQ=Object.keys(keyQSeen).filter(function(q){return keyQSeen[q]>1;});
   if (duplicateKeyQ.length) qmAddUploadIssue('key','blocker','Duplicate question number'+(duplicateKeyQ.length!==1?'s':'')+' in answer key: '+duplicateKeyQ.join(', ')+'.');
@@ -5236,7 +5289,7 @@ function analysisReconciliationSnapshot(source) {
   var effectiveDenominator=Math.max(0,(G.nQ||0)-activeExceptions);
 
   var scoreCompared=0, scoreMismatches=0;
-  if(source==='qm'&&key.length===(G.nQ||0)) {
+  if(source==='qm'&&!G._qmKeyMeta?.invalidFormat&&key.length===(G.nQ||0)) {
     students.forEach(function(s){
       for(var i=0;i<G.nQ;i++) {
         if(!s.qmScores||s.qmScores.length<=i)continue;
@@ -5258,7 +5311,7 @@ function analysisReconciliationSnapshot(source) {
   var detected=rec.resultsDetected||((G.nQ||0)+(rec.disclosureExcluded||0)+excludedUnscored);
   var crossFileBlocked=source==='qm'&&validation&&(
     validation.keyBlockers.length>0||
-    validation.details.some(function(issue){return issue.crossFile;})
+    validation.details.some(function(issue){return issue.crossFile&&issue.severity==='blocker';})
   );
   var keyMatched=source==='scantron'
     ? G.nQ>0&&key.length===G.nQ
