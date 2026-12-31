@@ -396,6 +396,79 @@ try {
     await page.close();
   }
 
+  // 349 students × 36 non-A answers reproduced 12,564 differences when the
+  // misplaced scores were silently interpreted as option A. Q1 is disclosure.
+  {
+    function exportCsv(results) {
+      const rows = [["Export", "", "", ""], ["Wording", "", "", ""],
+        ["Special 4", "Special 5", "Special 2", "Special 1"]];
+      for (let q = 1; q <= 50; q++) {
+        rows[0].push("Question " + q, "");
+        rows[1].push(q === 1 ? "Academic integrity disclosure" : "Item " + q + " Elentra ID: " + (4450 + q) + "/1", "");
+        rows[2].push("Score", "Outcome");
+      }
+      for (let i = 0; i < (results ? 349 : 1); i++) {
+        const row = [i % 2 ? "E" : "F", "S" + i, "Name", "Test", 1, "1_0 Agree"];
+        for (let q = 2; q <= 50; q++) row.push(1, q <= 37 ? 2 : 1);
+        rows.push(row);
+      }
+      return rows.map(row => row.join(",")).join("\n");
+    }
+    const page = await newPage();
+    await openMcqUploadStep(page);
+    const results = exportCsv(true);
+    const numeric = exportCsv(false);
+    const repeated = numeric.replace("ID: 4500/1", "ID: ID 4500/1");
+    const swapped = numeric.replace(/,1,([12])(?=,|$)/g, ",$1_0 Answer,1");
+    const card = page.locator("#key-card-collapsed");
+    const reminder = "Make sure the results file is from the same exam and version as this answer key.";
+    async function select(name, csv, selector = "#fi-key") {
+      await page.setInputFiles(selector, { name, mimeType: "text/csv", buffer: Buffer.from(csv) });
+      await page.waitForFunction(name => Object.values(_dbgStore).some(entry => entry.filename === name), name);
+    }
+    await select("results.csv", results, "#fi-main");
+    await select("numeric.csv", numeric);
+    assert.ok(await card.isVisible());
+    assert.ok((await card.innerText()).includes(reminder));
+    assert.deepEqual(await page.evaluate(() => G.key.slice(0, 2)), ["b", "b"]);
+    assert.equal(await page.evaluate(() => analysisReconciliationSnapshot("qm").scoreMismatches), 0);
+    await page.locator("#qm-confirm-data").click();
+    assert.equal((await state(page)).confirmed, true);
+
+    await select("swapped.csv", swapped);
+    const rejected = await state(page);
+    assert.match(rejected.keyFeedback, /swapped\.csv.*export Q2.*Score \(column 7\).*Outcome \(column 8\).*fresh/i);
+    assert.equal(rejected.confirmed, false);
+    assert.equal(rejected.confirmDisabled, true);
+    assert.equal(rejected.runDisabled, true);
+    assert.equal(await card.isVisible(), false);
+    assert.equal(await page.evaluate(() => analysisReconciliationSnapshot("qm").scoreCompared), 0);
+
+    await select("repeated.csv", repeated);
+    assert.ok((await card.innerText()).includes(reminder));
+    assert.match((await state(page)).keyFeedback, /repeated\.csv.*export Q50 \(exam Q49\).*Elentra ID: ID 4500\/1.*as 4500\/1/);
+    assert.equal((await state(page)).confirmDisabled, false);
+    for (const [name, csv] of [
+      ["conflict.csv", repeated.replace("ID 4500", "ID 9000")],
+      ["ambiguous.csv", repeated.replace("4499/1", "4500/1")],
+      ["wording.csv", repeated.replace("Item 50", "Different wording")],
+    ]) {
+      await select(name, csv);
+      const blocked = await state(page);
+      assert.match(blocked.keyFeedback, /could not verify.*upload matching exports/i);
+      assert.equal(blocked.confirmDisabled, true);
+      assert.equal(await card.isVisible(), false);
+    }
+    await select("corrected.csv", numeric);
+    assert.deepEqual((await state(page)).warnings, []);
+    assert.ok((await card.innerText()).includes(reminder));
+    await select("repeated-results.csv", results.replace("ID: 4500/1", "ID: ID 4500/1"), "#fi-main");
+    assert.match((await state(page)).keyFeedback, /repeated-results\.csv.*export Q50.*exam Q49/);
+    assert.equal(await page.evaluate(() => G.elentraIds[48]), "4500/1");
+    assert.equal((await state(page)).confirmDisabled, false);
+    await page.close();
+  }
+
   const blockedKeys = [
     ["key_count_mismatch.xlsx", /Question count mismatch/i],
     ["key_blank_answer.xlsx", /Missing or unsupported answer key value/i],
