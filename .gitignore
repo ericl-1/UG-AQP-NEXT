@@ -6,3 +6,6 @@ __pycache__/
 *.pyc
 *.preview.png
 *.inspect.ndjson
+
+# Local environment preview/build artifacts; never commit examination data.
+dist/
