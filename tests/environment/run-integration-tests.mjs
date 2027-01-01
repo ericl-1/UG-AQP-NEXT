@@ -13,6 +13,8 @@ assert.match(html, /id="aqp-environment-banner" hidden/);
 assert.match(html, /if \(!AQPEnv\.isProduction\) AQPEnv\.setTitle\('AQP Next'\)/);
 assert.match(html, /AQPEnv\.setTitle\(tabTitle \+ ' — AQP'\)/);
 assert.match(html, /@media print\s*\{#aqp-environment-banner\{display:none!important\}\}/);
+assert.match(html, /var pdfWindowTitle = AQPEnv\.exportFilename\(/,
+  'Printed PDF title must use the same filename boundary as downloads');
 assert.match(html, /connect-src 'none'/);
 assert.match(html, /form-action 'none'/);
 assert.equal((html.match(/\b(?:window\.)?localStorage\s*\./g) || []).length, 0,
