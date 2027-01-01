@@ -415,6 +415,8 @@ try {
       return rows.map(row => row.join(",")).join("\n");
     }
     const page = await newPage();
+    await page.locator("#sp-auth-continue").click();
+    await page.locator("#splash-screen").waitFor({ state: "hidden" });
     await openMcqUploadStep(page);
     const results = exportCsv(true);
     const numeric = exportCsv(false);
