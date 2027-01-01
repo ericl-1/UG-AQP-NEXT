@@ -66,6 +66,7 @@ assert.match(dev.text, /EST/);
 const stage = render('https://abcd.aqp-staging.pages.dev/', syntheticMeta);
 assert.equal(stage.banner.hidden, false);
 assert.match(stage.text, /STAGING/);
+assert.match(stage.text, /Code updated: .*EST/);
 assert.match(stage.text, /Deployed: /);
 assert.doesNotMatch(stage.text, /Uncommitted:/);
 const prod = render('https://ericl-1.github.io/UG-AQP-NEXT/', syntheticMeta);
