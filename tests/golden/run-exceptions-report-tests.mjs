@@ -780,7 +780,11 @@ try {
     });
     try {
       exportReportPDF("mcq");
-      const printBody = new DOMParser().parseFromString(await printed, "text/html").body;
+      const printedDocument = new DOMParser().parseFromString(await printed, "text/html");
+      if (!printedDocument.title.startsWith("DEV_AQP — ")) {
+        throw new Error("Development print-window title must identify PDF downloads");
+      }
+      const printBody = printedDocument.body;
       if (printBody.querySelector("[data-aqp-literal]") || !printBody.textContent.includes("Exam " + marker)) {
         throw new Error("Printed report did not preserve the literal exam title");
       }
