@@ -5835,6 +5835,9 @@ function exportReportPDF(type) {
 
     var examTitle = (document.getElementById('exam-title')||{value:''}).value || 'Exam';
     var safeTitle = examTitle.replace(/[^a-zA-Z0-9\-_ ]/g,'').replace(/\s+/g,'-').substring(0,30);
+    // Browser Save as PDF generally defaults to this print-window title.
+    // Keep the production title unchanged; identify non-production PDFs by filename.
+    var pdfWindowTitle = AQPEnv.exportFilename('AQP \u2014 ' + safeTitle + ' \u2014 ' + type.toUpperCase() + ' report');
 
     // Collect all page styles for the print window
     var styles = '';
@@ -5852,7 +5855,7 @@ function exportReportPDF(type) {
     }
     pw.document.write(
       '<!DOCTYPE html><html><head><meta charset="utf-8">' +
-      '<title>AQP \u2014 ' + safeTitle + ' \u2014 ' + type.toUpperCase() + ' report</title>' +
+      '<title>' + pdfWindowTitle + '</title>' +
       styles +
       '<style>' +
         'body{margin:1.5cm;font-family:Calibri,Arial,sans-serif;font-size:13px;line-height:1.7;color:#000;background:#fff}' +
