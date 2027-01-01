@@ -13,7 +13,8 @@
     "build:malformed-fixtures": "node tests/golden/build-malformed-fixtures.mjs",
     "build:edge-fixtures": "node tests/golden/build-edge-fixtures.mjs",
     "test:environment": "node tests/environment/run-environment-tests.mjs && node tests/environment/run-integration-tests.mjs",
-    "test:browser-isolation": "node tests/environment/run-browser-isolation-tests.mjs"
+    "test:browser-isolation": "node tests/environment/run-browser-isolation-tests.mjs",
+    "test:draft-recovery": "node tests/environment/run-draft-recovery-tests.mjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"
