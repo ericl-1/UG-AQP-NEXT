@@ -33,6 +33,9 @@
   add(meta, 'aqp-env-meta-item', 'Commit: ' + available(release.commit ? String(release.commit).slice(0, 12) : null));
 
   if (env.name === 'staging') {
+    // The committed code date is known at build time; the Cloudflare deployment
+    // completion time is not, so never substitute the build time for deployment.
+    add(meta, 'aqp-env-meta-item', 'Code updated: ' + env.formatEasternTime(release.lastUpdatedAt));
     add(meta, 'aqp-env-meta-item', 'Deployed: ' + env.formatEasternTime(release.deployedAt));
     if (!release.deployedAt && release.builtAt) {
       add(meta, 'aqp-env-meta-item', 'Candidate built: ' + env.formatEasternTime(release.builtAt));
