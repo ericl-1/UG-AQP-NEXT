@@ -8,6 +8,11 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij4KICA8dGl0bGU+QXNzZXNzbWVudCBRdWFsaXR5IFBsYXRmb3JtIGFuYWx5dGljYWwgUSBhcHAgaWNvbjwvdGl0bGU+CiAgPHJlY3QgeD0iOCIgeT0iOCIgd2lkdGg9IjExMiIgaGVpZ2h0PSIxMTIiIHJ4PSIyOCIgZmlsbD0iI0EzMTUxNSIvPgogIDxwYXRoIGQ9Ik02MCAyN2EzMyAzMyAwIDEgMCAyMS45IDU3LjdMOTggMTAwIiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiAgPHBhdGggZD0iTTQwIDcwaDlWNTdoLTl2MTN6bTE1IDBoOVY0NWgtOXYyNXptMTUgMGg5VjM1aC05djM1eiIgZmlsbD0iI0ZGRkZGRiIvPgo8L3N2Zz4K">
 <script src="assets/vendor/xlsx.full.min.js"></script>
 <script src="assets/vendor/jszip.min.js"></script>
+<script src="assets/aqp-env.js"></script>
+<script>
+window.AQP_RELEASE = /* AQP_RELEASE_METADATA */ null;
+if (!AQPEnv.isProduction) AQPEnv.setTitle('AQP Next');
+</script>
 <style>/* ── Font stack: Aptos Display → Aptos → Calibri → Segoe UI → system ── */
 :root{
   --font:'Aptos Display','Aptos',Calibri,'Segoe UI','Inter',Arial,sans-serif;
@@ -875,6 +880,27 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
   :root{color-scheme:light;--c-primary:#18222b;--c-secondary:#485762;--c-muted:#66737d;--c-faint:#75818a;--c-bg:#fff;--c-surface:#f5f7f8;--c-canvas:#fff;--c-border:#dfe3e6;--c-border-2:#cfd6da}
   body{background:#fff!important;color:#18222b!important}
 }
+
+/* Phase 2 - environment banner. Kept in its own flex row above application chrome. */
+#aqp-environment-banner[hidden]{display:none!important}
+#aqp-environment-banner{
+  flex-shrink:0;display:flex;align-items:center;justify-content:space-between;
+  gap:8px 20px;flex-wrap:wrap;padding:7px 16px;
+  font-family:var(--font);font-size:12px;line-height:1.35;
+  color:#fff;background:#174f80;border-bottom:1px solid rgba(0,0,0,.15);
+}
+#aqp-environment-banner[data-environment="staging"]{background:#9f4700}
+#aqp-environment-banner[data-environment="unverified"]{background:#174f80}
+.aqp-environment-primary,.aqp-environment-meta{display:flex;align-items:center;gap:7px 14px;flex-wrap:wrap}
+.aqp-environment-label{font-weight:800;letter-spacing:.06em}
+.aqp-environment-warning{font-weight:600}
+.aqp-environment-meta{font-size:11px;opacity:.97;font-variant-numeric:tabular-nums}
+@media(max-width:650px){
+  #aqp-environment-banner{padding:6px 10px;gap:3px}
+  .aqp-environment-primary,.aqp-environment-meta{width:100%;gap:3px 10px}
+  .aqp-environment-meta{font-size:10px}
+}
+@media print{#aqp-environment-banner{display:none!important}}
 </style>
 </head>
 <body>
@@ -882,8 +908,8 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
 <script>
 (function(){
   try {
-    var brand=localStorage.getItem('ugme-theme')||'';
-    var mode=localStorage.getItem('ugme-appearance')||'system';
+    var brand=AQPEnv.storage.getItem('ugme-theme')||'';
+    var mode=AQPEnv.storage.getItem('ugme-appearance')||'system';
     if(brand)document.documentElement.setAttribute('data-theme',brand);
     var dark=mode==='dark'||(mode==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-appearance',dark?'dark':'light');
@@ -1051,6 +1077,7 @@ tr:not(.row-flagged):not(.row-easy):not(.row-dif):not(.row-expand) td:first-chil
 <!-- ══════════════════════════════════════════════════════════════════════════
      AQP-Next · Layer 1 · Shell
      ══════════════════════════════════════════════════════════════════════════ -->
+<div id="aqp-environment-banner" hidden></div>
 <div id="app-topbar" class="topbar">
   <div class="logo-mark" aria-hidden="true"><svg class="aqp-mark" viewBox="0 0 128 128"><rect class="aqp-tile" x="8" y="8" width="112" height="112" rx="28"/><path class="aqp-q" d="M60 27a33 33 0 1 0 21.9 57.7L98 100" stroke-width="9"/><path class="aqp-bars" d="M40 70h9V57h-9v13zm15 0h9V45h-9v25zm15 0h9V35h-9v35z"/></svg></div>
   <div class="logo-text">Assessment Quality Platform</div>
@@ -2903,7 +2930,7 @@ function applyTheme(theme) {
   } else {
     document.documentElement.removeAttribute('data-theme');
   }
-  try { localStorage.setItem('ugme-theme', theme); } catch(e) {}
+  try { AQPEnv.storage.setItem('ugme-theme', theme); } catch(e) {}
   syncAppearanceControls();
 }
 var _appearanceMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -2913,7 +2940,7 @@ function applyAppearance(mode, persist) {
   document.documentElement.setAttribute('data-appearance-mode', mode);
   document.documentElement.setAttribute('data-appearance', resolved);
   if (persist !== false) {
-    try { localStorage.setItem('ugme-appearance', mode); } catch(e) {}
+    try { AQPEnv.storage.setItem('ugme-appearance', mode); } catch(e) {}
   }
   var control = document.getElementById('appearance-select');
   if (control) control.value = mode;
@@ -2955,8 +2982,8 @@ if (_appearanceMedia) {
 (function _restoreAppearanceOnLoad() {
   var savedTheme = '', savedAppearance = 'system';
   try {
-    savedTheme = localStorage.getItem('ugme-theme') || '';
-    savedAppearance = localStorage.getItem('ugme-appearance') || 'system';
+    savedTheme = AQPEnv.storage.getItem('ugme-theme') || '';
+    savedAppearance = AQPEnv.storage.getItem('ugme-appearance') || 'system';
   } catch(e) {}
   applyTheme(savedTheme);
   applyAppearance(savedAppearance, false);
@@ -3071,7 +3098,7 @@ function saveSession() {
       (scantronEnsureUploadValidation().rawUpload && !G_MCQ_CONFIRMED))) return;
   try {
     var payload = JSON.stringify(buildSessionDraftState());
-    localStorage.setItem(_DRAFT_KEY, payload);
+    AQPEnv.storage.setItem(_DRAFT_KEY, payload);
     renderSessionHistory(JSON.parse(payload));
   } catch(e) {
     // Quota exceeded or serialisation error — show a quiet toast and move on
@@ -3090,11 +3117,11 @@ function saveSession() {
 
 function checkForDraft() {
   try {
-    var raw = localStorage.getItem(_DRAFT_KEY);
+    var raw = AQPEnv.storage.getItem(_DRAFT_KEY);
     if (!raw) return;
     var d = JSON.parse(raw);
     if (d && d.savedAt && Date.now() - new Date(d.savedAt).getTime() > _DRAFT_MAX_AGE_MS) {
-      localStorage.removeItem(_DRAFT_KEY);
+      AQPEnv.storage.removeItem(_DRAFT_KEY);
       renderSessionHistory(null);
       return;
     }
@@ -3134,7 +3161,7 @@ function checkForDraft() {
 
 function resumeSession() {
   try {
-    var raw = localStorage.getItem(_DRAFT_KEY);
+    var raw = AQPEnv.storage.getItem(_DRAFT_KEY);
     if (!raw) return;
     var d = JSON.parse(raw);
     if (d && d.savedAt && Date.now() - new Date(d.savedAt).getTime() > _DRAFT_MAX_AGE_MS) {
@@ -3262,7 +3289,7 @@ function applySessionDraft(d) {
 }
 
 function discardDraft() {
-  try { localStorage.removeItem(_DRAFT_KEY); } catch(e) {}
+  try { AQPEnv.storage.removeItem(_DRAFT_KEY); } catch(e) {}
   var banner = document.getElementById('draft-resume-banner');
   if (banner) banner.style.display = 'none';
   renderSessionHistory(null); // clear card, revert to empty state
@@ -3343,7 +3370,7 @@ function goSetupAndResume() {
 function openPrivacyPanel() {
   closeHamburger();
   var raw=null,d=null;
-  try{raw=localStorage.getItem(_DRAFT_KEY);if(raw)d=JSON.parse(raw);}catch(e){}
+  try{raw=AQPEnv.storage.getItem(_DRAFT_KEY);if(raw)d=JSON.parse(raw);}catch(e){}
   var details=document.getElementById('privacy-draft-details');
   var clearBtn=document.getElementById('privacy-clear-draft');
   if(d&&d.G) {
@@ -3372,10 +3399,10 @@ function clearLocalAqpData(allData) {
     : 'Clear the recoverable AQP draft from this browser? Downloaded files and the currently open analysis will not be deleted.';
   if(!confirm(message))return;
   try {
-    localStorage.removeItem(_DRAFT_KEY);
+    AQPEnv.storage.removeItem(_DRAFT_KEY);
     if(allData&&document.getElementById('privacy-clear-theme').checked){
-      localStorage.removeItem('ugme-theme');
-      localStorage.removeItem('ugme-appearance');
+      AQPEnv.storage.removeItem('ugme-theme');
+      AQPEnv.storage.removeItem('ugme-appearance');
       applyTheme('');
       applyAppearance('system',false);
     }
@@ -3394,7 +3421,7 @@ function openSettings() {
   // Sync dropdown to current theme
   var sel = document.getElementById('theme-select');
   if (sel) {
-    try { sel.value = localStorage.getItem('ugme-theme') || ''; } catch(e) { sel.value = ''; }
+    try { sel.value = AQPEnv.storage.getItem('ugme-theme') || ''; } catch(e) { sel.value = ''; }
   }
   var appearanceSel = document.getElementById('appearance-select');
   if (appearanceSel) appearanceSel.value = document.documentElement.getAttribute('data-appearance-mode') || 'system';
@@ -3790,7 +3817,7 @@ function downloadTemplate(type) {
   for(var i=0;i<bytes.length;i++) buf[i]=bytes.charCodeAt(i);
   var blob  = new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   var url   = URL.createObjectURL(blob);
-  var a     = document.createElement('a'); a.href=url; a.download=fname;
+  var a     = document.createElement('a'); a.href=url; a.download = AQPEnv.exportFilename(fname);
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   setTimeout(function(){URL.revokeObjectURL(url);},2000);
 }
@@ -6134,14 +6161,14 @@ function exportSessionRecord() {
     var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     var url  = URL.createObjectURL(blob);
     var a    = document.createElement('a');
-    a.href = url; a.download = filename; a.style.display = 'none';
+    a.href = url; a.download = AQPEnv.exportFilename(filename); a.style.display = 'none';
     document.body.appendChild(a); a.click();
     setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 200);
   } catch(e) {
     // Fallback for sandboxed environments — open as data URI
     var uri = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
     var a2  = document.createElement('a');
-    a2.href = uri; a2.download = filename; a2.style.display = 'none';
+    a2.href = uri; a2.download = AQPEnv.exportFilename(filename); a2.style.display = 'none';
     document.body.appendChild(a2); a2.click();
     document.body.removeChild(a2);
   }
@@ -8866,7 +8893,7 @@ function doExport(type) {
   }
   var blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
   var url=URL.createObjectURL(blob);
-  var a=document.createElement('a'); a.href=url; a.download=filename;
+  var a=document.createElement('a'); a.href=url; a.download = AQPEnv.exportFilename(filename);
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   setTimeout(function(){URL.revokeObjectURL(url);},2000);
 }
@@ -9507,7 +9534,7 @@ function exportDistractorReport(mode){
   var finalSect=mode==='full'?'<w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/><w:pgMar w:top="792" w:right="792" w:bottom="792" w:left="792" w:header="360" w:footer="360" w:gutter="0"/></w:sectPr>':null;
   window._lastDistractorExportError='';
   return buildDocx(body,null,'Distractor Analysis Report',null,{finalSectPr:finalSect}).then(function(blob){
-    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=safe+'_Distractor_Analysis_'+(mode==='full'?'Full':'Findings')+'.docx';a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},500);
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download = AQPEnv.exportFilename(safe+'_Distractor_Analysis_'+(mode==='full'?'Full':'Findings')+'.docx');a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},500);
   }).catch(function(err){window._lastDistractorExportError=err.message;alert('Distractor report export failed: '+err.message);throw err;});
 }
 
@@ -9722,7 +9749,7 @@ function _doExportReportBuild(type, title, safe, dateStr, a2, avg, dateSuffix, f
     if(difKpiB64F) fullReportImages.push({id:'rImgDifKpiFull', filename:'dif-kpi.png', b64:difKpiB64F});
     buildDocx(body, null, title, fullReportImages.length ? fullReportImages : null).then(function(blob){
       var url=URL.createObjectURL(blob);
-      var a=document.createElement('a'); a.href=url; a.download=filename;
+      var a=document.createElement('a'); a.href=url; a.download = AQPEnv.exportFilename(filename);
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       setTimeout(function(){URL.revokeObjectURL(url);},2000);
     });
@@ -9861,7 +9888,7 @@ function _doExportReportBuild(type, title, safe, dateStr, a2, avg, dateSuffix, f
     body += docxReportByline(genTs2);
     buildDocx(body, null, title, kpiB64M ? [{id:'rImgKpi2', filename:'kpi.png', b64:kpiB64M}] : null).then(function(blob){
       var url=URL.createObjectURL(blob);
-      var a=document.createElement('a'); a.href=url; a.download=filename;
+      var a=document.createElement('a'); a.href=url; a.download = AQPEnv.exportFilename(filename);
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       setTimeout(function(){URL.revokeObjectURL(url);},2000);
     });
@@ -9938,7 +9965,7 @@ function _doExportReportBuild(type, title, safe, dateStr, a2, avg, dateSuffix, f
     body += docxReportByline(genTsD);
     buildDocx(body, null, title, difKpiB64D ? [{id:'rImgDifKpi', filename:'dif-kpi.png', b64:difKpiB64D}] : null).then(function(blob){
       var url=URL.createObjectURL(blob);
-      var a=document.createElement('a'); a.href=url; a.download=filename;
+      var a=document.createElement('a'); a.href=url; a.download = AQPEnv.exportFilename(filename);
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       setTimeout(function(){URL.revokeObjectURL(url);},2000);
     });
@@ -10688,7 +10715,7 @@ function updateResultsTitle() {
   // Hide "ASSESSMENT QUALITY PLATFORM" when showing results subtitle
   if (aqpSub) aqpSub.style.display = subtitle ? 'none' : '';
   // Browser tab title
-  document.title = tabTitle + ' — AQP';
+  AQPEnv.setTitle(tabTitle + ' — AQP');
 }
 
 // ── Session Status Strip ──────────────────────────────────────────────────
@@ -11082,7 +11109,7 @@ function _downloadJson(payload, filename) {
   var blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
   var url = URL.createObjectURL(blob);
   var a = document.createElement('a');
-  a.href = url; a.download = filename; a.style.display = 'none';
+  a.href = url; a.download = AQPEnv.exportFilename(filename); a.style.display = 'none';
   document.body.appendChild(a); a.click();
   setTimeout(function() { document.body.removeChild(a); URL.revokeObjectURL(url); }, 200);
 }
@@ -11294,7 +11321,7 @@ function restoreSessionDraft(draft) {
     applySessionDraft(draft);
     var saved = buildSessionDraftState();
     renderSessionHistory(saved);
-    localStorage.setItem(_DRAFT_KEY, JSON.stringify(saved));
+    AQPEnv.storage.setItem(_DRAFT_KEY, JSON.stringify(saved));
     _sessionAutosaveSuppressed = false;
   } catch (error) {
     Object.assign(window, previous);
@@ -11326,7 +11353,7 @@ function openSessionImportPreview(data, file) {
   var ntCount=Object.keys(draft.ntIncluded||{}).length;
   var reviewCount=Object.keys(draft.reviewState||{}).filter(function(k){return !!draft.reviewState[k];}).length;
   var sourceBuild=(data.app&&data.app.build)||draft.build||'Unknown';
-  var existing=false; try{existing=!!localStorage.getItem(_DRAFT_KEY);}catch(e){}
+  var existing=false; try{existing=!!AQPEnv.storage.getItem(_DRAFT_KEY);}catch(e){}
   var preview=document.getElementById('session-import-preview');
   preview.innerHTML=
     (sourceBuild!==APP_BUILD?'<div style="padding:10px 12px;background:#fff8e6;border:1px solid #ead49a;border-radius:8px;color:#7a4700;font-size:12px;margin-bottom:14px"><strong>Different AQP build:</strong> this backup was created by build '+escHtml(sourceBuild)+'. Its schema is compatible and AQP will recalculate it using build '+escHtml(APP_BUILD)+'.</div>':'')+
@@ -11587,7 +11614,7 @@ function doReportDownload() {
 
 function loadDemonstrationSession(skipConfirm) {
   var hasCurrent=!!(G._lastN||(FB&&FB.ready));
-  try{hasCurrent=hasCurrent||!!localStorage.getItem(_DRAFT_KEY);}catch(e){}
+  try{hasCurrent=hasCurrent||!!AQPEnv.storage.getItem(_DRAFT_KEY);}catch(e){}
   if(hasCurrent&&!skipConfirm&&!confirm('Open the synthetic demonstration?\n\nThis will replace the current working session in AQP. Download a Reopenable AQP backup first if you may need it later.'))return;
   resetAll();
   G_ANALYSIS_TYPE='both'; G_SOURCE='qm'; G_DIF_ENABLED=true; G_MCQ_CONFIRMED=true;
@@ -17517,7 +17544,7 @@ function exportFeedbackReport() {
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
       a.href = url;
-      a.download = safeTitle.replace(/ /g,"_") + "_Feedback.docx";
+      a.download = AQPEnv.exportFilename(safeTitle.replace(/ /g,"_") + "_Feedback.docx");
       a.style.display = "none";
       document.body.appendChild(a);
       a.click();
@@ -20290,5 +20317,6 @@ function updateTopbarExam() {
   </div>
 </div>
 
+<script src="assets/aqp-banner.js"></script>
 </body>
 </html>
