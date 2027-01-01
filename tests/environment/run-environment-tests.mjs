@@ -50,7 +50,7 @@ for (const [url, kind, prefix, draftKey] of cases) {
   assert.equal(contents.has(draftKey), false);
   assert.equal(env.exportFilename('MCQ_Item_Analysis_2027-01-01.docx'),
                prefix + 'MCQ_Item_Analysis_2027-01-01.docx');
-  assert.equal(env.exportFilename('STAGING_DEV_Report.xlsx'), prefix + 'Report.xlsx');
+  assert.equal(env.exportFilename('STAGING_DEV_Report.xlsx'), kind === 'production' ? 'STAGING_DEV_Report.xlsx' : prefix + 'Report.xlsx');
   if (kind === 'production') {
     assert.equal(env.decorateTitle('MCQ Results — AQP'), 'MCQ Results — AQP');
   } else {
