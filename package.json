@@ -11,7 +11,8 @@
     "test:audit-demo-readiness": "node tests/golden/run-audit-demo-readiness-tests.mjs",
     "test:accessibility": "node tests/golden/run-accessibility-tests.mjs",
     "build:malformed-fixtures": "node tests/golden/build-malformed-fixtures.mjs",
-    "build:edge-fixtures": "node tests/golden/build-edge-fixtures.mjs"
+    "build:edge-fixtures": "node tests/golden/build-edge-fixtures.mjs",
+    "test:environment": "node tests/environment/run-environment-tests.mjs && node tests/environment/run-integration-tests.mjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"
