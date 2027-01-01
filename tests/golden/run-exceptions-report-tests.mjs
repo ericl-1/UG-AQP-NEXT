@@ -302,7 +302,7 @@ try {
       feedback: report("feedback-report"),
       distractorFindings: report("distractor-findings-report"),
       distractorFull: report("distractor-full-report"),
-      draft: JSON.parse(localStorage.getItem("aqp-draft")),
+      draft: JSON.parse(AQPEnv.storage.getItem("aqp-draft")),
     };
   });
   assert.deepEqual(reportState.included, chosen.map(item => item.number).sort((a, b) => a - b));
@@ -430,12 +430,12 @@ try {
   assert.match(validationErrors.invalidReviewQuestion, /invalid review question reference/);
 
   const failedImportSafety = await page.evaluate(payload => {
-    const previous = localStorage.getItem(_DRAFT_KEY);
+    const previous = AQPEnv.storage.getItem(_DRAFT_KEY);
     const corrupt = structuredClone(payload);
     corrupt.session.G.key[0] = "z";
     let validationMessage = "";
     try { importPortableSessionObject(corrupt); } catch (error) { validationMessage = error.message; }
-    const afterValidationFailure = localStorage.getItem(_DRAFT_KEY);
+    const afterValidationFailure = AQPEnv.storage.getItem(_DRAFT_KEY);
 
     const title = document.getElementById("exam-title");
     const savedTitle = title.value;
@@ -457,7 +457,7 @@ try {
       && document.getElementById("mcq-report").firstElementChild === report;
     title.value = savedTitle;
     return { validationMessage, applyMessage, activePreserved, previous, afterValidationFailure,
-      afterApplyFailure: localStorage.getItem(_DRAFT_KEY) };
+      afterApplyFailure: AQPEnv.storage.getItem(_DRAFT_KEY) };
   }, backup);
   assert.match(failedImportSafety.validationMessage, /unsupported answer-key value/);
   assert.match(failedImportSafety.applyMessage, /synthetic report render failure/);
@@ -673,7 +673,7 @@ try {
       mcqCard: document.getElementById("rp-card-mcq").style.display,
       feedbackCard: document.getElementById("rp-card-feedback").style.display,
       record: buildAnalysisRecord(),
-      stored: JSON.parse(localStorage.getItem(_DRAFT_KEY))
+      stored: JSON.parse(AQPEnv.storage.getItem(_DRAFT_KEY))
     }));
     assert.equal(snapshot.title, payload.session.fields.examTitle);
     assert.equal(snapshot.mcq, !feedbackOnly);
@@ -699,12 +699,12 @@ try {
 
   const quotaFailure = await page.evaluate(data => {
     const original = Storage.prototype.setItem;
-    const saved = localStorage.getItem(_DRAFT_KEY);
+    const saved = AQPEnv.storage.getItem(_DRAFT_KEY);
     const priorReport = document.getElementById("feedback-report").firstElementChild;
     let errorMessage = "";
     try {
       Storage.prototype.setItem = function(key, value) {
-        if (key === _DRAFT_KEY) throw new DOMException("Draft storage is full", "QuotaExceededError");
+        if (key === AQPEnv.storageKey(_DRAFT_KEY)) throw new DOMException("Draft storage is full", "QuotaExceededError");
         return original.call(this, key, value);
       };
       importPortableSessionObject(data);
@@ -715,7 +715,7 @@ try {
     }
     return {
       errorMessage,
-      draftPreserved: localStorage.getItem(_DRAFT_KEY) === saved,
+      draftPreserved: AQPEnv.storage.getItem(_DRAFT_KEY) === saved,
       reportPreserved: document.getElementById("feedback-report").firstElementChild === priorReport,
       title: document.getElementById("exam-title").value
     };
